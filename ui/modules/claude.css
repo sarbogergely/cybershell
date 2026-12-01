@@ -111,11 +111,11 @@
 /* vízszintes panelen a fiókok egymás mellett, egy keret egy sor (felirat, sáv, százalék) */
 .right.horiz :is(#claudeSec, #codexSec).multi,
 .right.horiz :is(#claudeSec, #codexSec).multi.compact { width: auto; }
-.right.horiz .multi .accs { flex-direction: row; gap: 14px; }
-.right.horiz .multi .acc { width: 118px; flex: none; gap: 0; }
+.right.horiz .multi .accs { flex-direction: row; gap: 11px; }
+.right.horiz .multi .acc { width: 110px; flex: none; gap: 0; }
 .right.horiz .multi .acc-lims { gap: 1px; }
 .right.horiz .multi .acc-name { line-height: 1.3; }
-.right.horiz .multi .al { display: grid; grid-template-columns: 34px minmax(0, 1fr) 30px; align-items: center; column-gap: 5px; }
+.right.horiz .multi .al { display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; align-items: center; column-gap: 5px; }
 .right.horiz .multi .al-head { display: contents; }
 .right.horiz .multi .al-head span { grid-area: 1 / 1; }
 .right.horiz .multi .al .lim-bar { grid-area: 1 / 2; }

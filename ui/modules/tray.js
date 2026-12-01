@@ -1,6 +1,6 @@
 // Háttérprogramok: az értesítési terület (a Windows tálcáján a dátum melletti ikonsor) most
 // futó programjai. Álló panelen 3 oszlopban, legfeljebb 9 ikon, a többi a „Továbbiak” alatt;
-// fekvő panelen 3 sorban, mind. Kattintásra a program ablaka jön elő (ha nincs, elindul).
+// fekvő panelen 2 sorban, mind. Kattintásra a program ablaka jön elő (ha nincs, elindul).
 // A listát a program küldi (src/tray.rs, src/hub/panel.rs: send_tray), csak változáskor.
 (() => {
   const { defineModule, $, T, esc } = window.HUB;
