@@ -157,8 +157,8 @@
           const acc = (id, name, plan, a, b) => ({ id, name, status: 'ok', plan, fetchedAt: Date.now(), limits: [
             { key: 'five_hour', pct: a, resetsAt: inH(1 + a / 40) }, { key: 'seven_day', pct: b, resetsAt: inH(30 + b) }] });
           if (demoAccounts) {
-            const accounts = [acc('adam', 'ADAM', 'max', 34, 71), acc('oce', 'OCE', 'pro', 88, 52), acc('magan', 'Magán', 'pro', 12, 64),
-              { id: 'teszt', name: 'Teszt', status: 'login', plan: '' }];
+            const accounts = [acc('fo', 'Főfiók', 'max', 34, 71), acc('csapat', 'Csapat', 'team', 88, 52), acc('magan', 'Magán', 'pro', 12, 64),
+              { id: 'ugyfel', name: 'Ügyfél', status: 'login', plan: '' }];
             return message({ type: 'usage', ...accounts[0], accounts });
           }
           message({ type: 'usage', status: 'ok', plan: 'pro', limits: [

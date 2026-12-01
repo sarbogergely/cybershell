@@ -13,7 +13,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_LWIN, VK_RWIN,
+    GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY,
+    VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, GetMessageW, KBDLLHOOKSTRUCT, LLKHF_INJECTED, MSG, SetWindowsHookExW, WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP,
@@ -37,6 +38,11 @@ pub fn set_enabled(on: bool) {
         WIN_DOWN.store(false, Ordering::Relaxed);
         S_EATEN.store(false, Ordering::Relaxed);
     }
+}
+
+/// Le van-e nyomva most a billentyű (a Shift, Ctrl, Alt ellenőrzéséhez).
+fn held(vk: VIRTUAL_KEY) -> bool {
+    unsafe { GetAsyncKeyState(vk.0 as i32) as u16 & 0x8000 != 0 }
 }
 
 fn key(vk: u16, up: bool, extended: bool) -> INPUT {
@@ -90,7 +96,9 @@ unsafe extern "system" fn hook(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     }
     if WIN_DOWN.load(Ordering::Relaxed) && down {
         WIN_USED.store(true, Ordering::Relaxed);
-        if vk == b'S' as u16 {
+        // csak a tiszta Win+S a kereső; a Win+Shift+S (képernyőkivágás), Win+Ctrl+S stb. a
+        // Windowsé marad, különben az S-t elnyelnénk, és a kivágás helyett a kereső nyílna meg
+        if vk == b'S' as u16 && !held(VK_SHIFT) && !held(VK_CONTROL) && !held(VK_MENU) {
             S_EATEN.store(true, Ordering::Relaxed);
             fire("search");
             return LRESULT(1);
