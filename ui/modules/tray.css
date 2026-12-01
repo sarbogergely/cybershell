@@ -31,7 +31,7 @@ html[data-scheme="light"] .tr { clip-path: none; border-radius: 5px; }
 .right.horiz .tr { height: 25px; }
 .right.horiz .tr img { width: 20px; height: 20px; }
 /* ha a panelen szűkös a hely (a panel „tighter” állapota), 3 sorban, kisebb ikonokkal */
-.right.horiz.tighter .tr-grid { grid-template-rows: repeat(3, 18px); grid-auto-columns: 24px; gap: 1px 2px; }
+.right.horiz.tighter .tr-grid { grid-template-rows: repeat(3, 18px); grid-auto-columns: 22px; gap: 1px 2px; }
 .right.horiz.tighter .tr { height: 18px; }
 .right.horiz.tighter .tr img { width: 16px; height: 16px; }
 .right.horiz .tr-none { max-width: 84px; }

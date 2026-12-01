@@ -1,6 +1,7 @@
 //! Rendszerfigyelő háttérszál a panel Terhelés és Hálózat moduljának. Kétmásodpercenként mér:
 //! processzor és memória, a videókártya terhelése (teljesítményszámlálók, mint a
-//! Feladatkezelőben) és hőmérséklete (a Windows grafikus kernelje, Windows 10 2004-től),
+//! Feladatkezelőben) és hőmérséklete (a Windows grafikus kernelje, Windows 10 2004-től), a
+//! processzor hőmérséklete (a gép ACPI hőzónáinak számlálója, rendszergazdai jog nélkül),
 //! valamint a hálózati forgalom (a hálózati kártyák bájtszámlálói) és a válaszidő (ping).
 //! Csak akkor dolgozik, ha a modul látszik (`configure`); az eredményt a `spawn`-nak adott
 //! függvény kapja meg („load” és „net” üzenet a panelnek).
@@ -21,7 +22,7 @@ use windows::Win32::System::Performance::{
     PDH_FMT_COUNTERVALUE_ITEM_W, PDH_FMT_DOUBLE, PDH_HCOUNTER, PDH_HQUERY, PDH_MORE_DATA, PdhAddEnglishCounterW, PdhCollectQueryData,
     PdhGetFormattedCounterArrayW, PdhOpenQueryW,
 };
-use windows::core::w;
+use windows::core::{PCWSTR, w};
 
 /// Mérési időköz; a ping ritkábban megy.
 const STEP: Duration = Duration::from_secs(2);
@@ -70,8 +71,10 @@ pub fn spawn(deliver: impl Fn(Value) + Send + 'static) {
 #[derive(Default)]
 struct Load {
     cpu_prev: Option<(u64, u64)>,
-    gpu: Option<GpuCounter>,
+    gpu: Option<PdhArray>,
     gpu_failed: bool,
+    temp: Option<PdhArray>,
+    temp_failed: bool,
 }
 
 impl Load {
@@ -81,10 +84,16 @@ impl Load {
         self.cpu_prev = now;
         let (used, total) = crate::sys::memory().unwrap_or((0, 0));
         if self.gpu.is_none() && !self.gpu_failed {
-            self.gpu = GpuCounter::open();
+            self.gpu = PdhArray::open(w!(r"\GPU Engine(*engtype_3D)\Utilization Percentage"));
             self.gpu_failed = self.gpu.is_none();
         }
-        let gpu = self.gpu.as_ref().and_then(GpuCounter::read);
+        // a videókártya 3D-motorjainak kihasználtsága: a futó programok összege, mint a Feladatkezelő „3D” grafikonja
+        let gpu = self.gpu.as_ref().and_then(PdhArray::values).map(|v| v.iter().map(|(_, x)| x).sum::<f64>());
+        if self.temp.is_none() && !self.temp_failed {
+            self.temp = PdhArray::open(w!(r"\Thermal Zone Information(*)\High Precision Temperature"));
+            self.temp_failed = self.temp.is_none();
+        }
+        let cpu_temp = self.temp.as_ref().and_then(PdhArray::values).and_then(|v| hottest_zone(&v));
         json!({
             "type": "load",
             "cpu": cpu.map(|c| c.clamp(0.0, 100.0).round()),
@@ -93,35 +102,47 @@ impl Load {
             "memTotal": total,
             "gpu": gpu.map(|g| g.clamp(0.0, 100.0).round()),
             "gpuTemp": gpu_temperature(),
+            "cpuTemp": cpu_temp,
         })
     }
 }
 
-/// A videókártya 3D-motorjainak kihasználtsága (a futó programok összege, mint a
-/// Feladatkezelő „3D” grafikonja).
-struct GpuCounter {
+/// A processzor hőmérséklete °C-ban a hőzónák értékeiből (tized kelvin): a „cpu” nevű zóna
+/// (pl. `\_TZ.CPUZ`), ha a gép közli; különben a legmelegebb zóna. A valószerűtlen (érzékelő
+/// nélküli, 0 °C körüli vagy túl magas) értékeket kihagyja.
+fn hottest_zone(zones: &[(String, f64)]) -> Option<f64> {
+    let valid: Vec<(&str, f64)> =
+        zones.iter().map(|(n, k)| (n.as_str(), k / 10.0 - 273.15)).filter(|(_, c)| (15.0..=125.0).contains(c)).collect();
+    let cpu = valid.iter().filter(|(n, _)| n.to_lowercase().contains("cpu")).map(|(_, c)| *c).reduce(f64::max);
+    cpu.or_else(|| valid.iter().map(|(_, c)| *c).reduce(f64::max)).map(f64::round)
+}
+
+/// Egy több példányos teljesítményszámláló (pl. minden videómotor vagy minden hőzóna)
+/// pillanatnyi értékei.
+struct PdhArray {
     query: PDH_HQUERY,
     counter: PDH_HCOUNTER,
 }
 
-impl GpuCounter {
-    fn open() -> Option<GpuCounter> {
+impl PdhArray {
+    fn open(path: PCWSTR) -> Option<PdhArray> {
         unsafe {
             let mut query = PDH_HQUERY::default();
             if PdhOpenQueryW(None, 0, &mut query) != 0 {
                 return None;
             }
             let mut counter = PDH_HCOUNTER::default();
-            if PdhAddEnglishCounterW(query, w!(r"\GPU Engine(*engtype_3D)\Utilization Percentage"), 0, &mut counter) != 0 {
+            if PdhAddEnglishCounterW(query, path, 0, &mut counter) != 0 {
                 return None;
             }
             // az első gyűjtés csak viszonyítási alap
             let _ = PdhCollectQueryData(query);
-            Some(GpuCounter { query, counter })
+            Some(PdhArray { query, counter })
         }
     }
 
-    fn read(&self) -> Option<f64> {
+    /// A példányok neve és értéke.
+    fn values(&self) -> Option<Vec<(String, f64)>> {
         unsafe {
             if PdhCollectQueryData(self.query) != 0 {
                 return None;
@@ -136,7 +157,13 @@ impl GpuCounter {
             if PdhGetFormattedCounterArrayW(self.counter, PDH_FMT_DOUBLE, &mut size, &mut count, Some(buf.as_mut_ptr())) != 0 {
                 return None;
             }
-            Some(buf[..count as usize].iter().filter(|i| i.FmtValue.CStatus == 0).map(|i| i.FmtValue.Anonymous.doubleValue).sum())
+            Some(
+                buf[..count as usize]
+                    .iter()
+                    .filter(|i| i.FmtValue.CStatus == 0)
+                    .map(|i| (i.szName.to_string().unwrap_or_default(), i.FmtValue.Anonymous.doubleValue))
+                    .collect(),
+            )
         }
     }
 }
@@ -261,6 +288,16 @@ fn ping(host: &str) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn thermal_zones() {
+        let z = |v: &[(&str, f64)]| v.iter().map(|(n, k)| (n.to_string(), *k)).collect::<Vec<_>>();
+        // tized kelvin: a CPU-zóna nyer, akkor is, ha a töltő melegebb; a 0 °C körüli zóna érzékelő nélküli
+        assert_eq!(hottest_zone(&z(&[(r"\_tz.pchz", 2732.0), (r"\_tz.chgz", 3402.0), (r"\_tz.cpuz", 3392.0)])), Some(66.0));
+        // nincs CPU-zóna: a legmelegebb
+        assert_eq!(hottest_zone(&z(&[(r"\_tz.tz00", 3231.0), (r"\_tz.tz01", 3101.0)])), Some(50.0));
+        assert_eq!(hottest_zone(&z(&[(r"\_tz.tz00", 0.0)])), None);
+    }
 
     /// Élő mérés ezen a gépen: a processzor és a memória mindig mérhető, a hálózati
     /// számlálók is olvashatók; a videókártya és a ping gépfüggő, ezeket csak kiírjuk.

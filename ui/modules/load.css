@@ -19,3 +19,10 @@
 /* vízszintes panelen a sorok két oszlopban */
 .right.horiz .ldmod { width: 130px; }
 .right.horiz .ld-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 8px; }
+
+/* a hőmérséklet a CPU és GPU felirata mellett */
+.ld-head span { white-space: nowrap; }
+.ld-t { font-style: normal; color: var(--c-text); font-weight: 600; letter-spacing: 0; }
+.ld-t.warn { color: var(--c-main); }
+.ld-t.hot { color: var(--c-hot); }
+html[data-scheme="light"] .ld-bar i { opacity: .9; }

@@ -1,4 +1,4 @@
-// Terhelés: processzor, memória, videókártya (terhelés és hőmérséklet). Az adatot a program
+// Terhelés: processzor és videókártya (terhelés és hőmérséklet), memória. Az adatot a program
 // rendszerfigyelője küldi kétmásodpercenként (src/monitor.rs, „load” üzenet). Kattintásra a
 // Feladatkezelő nyílik meg.
 (() => {
@@ -19,7 +19,6 @@
             <div class="ld-head"><span>${T(`ld_${k}`)}</span><b>--</b></div>
             <div class="ld-bar"><i></i></div>
           </div>`).join('')}
-        <div class="ld-row ld-temp" id="ld-temp"><div class="ld-head"><span>${T('ld_temp')}</span><b>--</b></div></div>
       </div>`,
     setup(ctx) {
       const sec = ctx.el;
@@ -33,16 +32,17 @@
         const bar = el.querySelector('.ld-bar i');
         if (bar) bar.style.width = `${Math.max(0, Math.min(100, pct))}%`;
       };
+      // a hőmérséklet a sor felirata mellett (pl. „CPU 54°”), figyelmeztető színnel, ha magas
+      const temp = (k, c, warn, hot) => {
+        const span = $(`ld-${k}`).querySelector('.ld-head span');
+        span.innerHTML = `${T(`ld_${k}`)}${c == null ? '' : ` <em class="ld-t ${c >= hot ? 'hot' : c >= warn ? 'warn' : ''}">${Math.round(c)}°</em>`}`;
+      };
       const show = (m) => {
         row('cpu', m.cpu, `${m.cpu}%`);
         row('mem', m.mem, `${m.mem}%`);
         row('gpu', m.gpu, `${m.gpu}%`);
-        const t = $('ld-temp');
-        t.style.display = m.gpuTemp == null ? 'none' : '';
-        if (m.gpuTemp != null) {
-          t.querySelector('b').textContent = `${m.gpuTemp}°C`;
-          t.className = `ld-row ld-temp ${m.gpuTemp >= 85 ? 'hot' : m.gpuTemp >= 75 ? 'warn' : ''}`;
-        }
+        temp('cpu', m.cpuTemp, 85, 95);
+        temp('gpu', m.gpuTemp, 75, 85);
         // a memória gigabájtban a súgóban
         if (m.memTotal) $('ld-mem').title = `${(m.memUsed / 2 ** 30).toFixed(1)} / ${(m.memTotal / 2 ** 30).toFixed(1)} GB`;
       };
@@ -58,7 +58,7 @@
           const fake = () => {
             n++;
             show({ cpu: Math.round(18 + 14 * Math.sin(n / 3) + Math.random() * 8), mem: 61, memUsed: 20.9 * 2 ** 30, memTotal: 32 * 2 ** 30,
-              gpu: Math.round(8 + 6 * Math.sin(n / 5) + Math.random() * 4), gpuTemp: 52 });
+              gpu: Math.round(8 + 6 * Math.sin(n / 5) + Math.random() * 4), gpuTemp: 52, cpuTemp: 58 });
           };
           fake();
           setInterval(fake, 2000);
@@ -67,11 +67,11 @@
     },
     strings: {
       hu: {
-        secLoad: '// TERHELÉS', sLoad: 'Terhelés', sLoadHint: 'Processzor, memória, videókártya és a videókártya hőmérséklete',
+        secLoad: '// TERHELÉS', sLoad: 'Terhelés', sLoadHint: 'Processzor és videókártya (terhelés és hőmérséklet), memória',
         loadTip: 'Kattints a Feladatkezelőhöz', ld_cpu: 'CPU', ld_mem: 'MEM', ld_gpu: 'GPU', ld_temp: 'GPU °C',
       },
       en: {
-        secLoad: '// LOAD', sLoad: 'Load', sLoadHint: 'Processor, memory, graphics card and its temperature',
+        secLoad: '// LOAD', sLoad: 'Load', sLoadHint: 'Processor and graphics card (load and temperature), memory',
         loadTip: 'Click for Task Manager', ld_cpu: 'CPU', ld_mem: 'MEM', ld_gpu: 'GPU', ld_temp: 'GPU °C',
       },
       pl: {
