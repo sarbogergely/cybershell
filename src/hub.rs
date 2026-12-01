@@ -22,7 +22,7 @@ use crate::HOTKEY_EXIT;
 use crate::HOTKEY_RELOAD;
 use crate::appbar::Edge;
 use crate::config::Config;
-use crate::hub::claude::ClaudeWeb;
+use crate::hub::claude::{Provider, UsageWeb};
 use crate::hub::deskmenu::DeskWin;
 use crate::hub::flyout::CalendarCache;
 use crate::hub::flyout::FlyWin;
@@ -182,7 +182,8 @@ pub(crate) struct Hub {
     pub(crate) net: Option<BannerWin>,
     /// A saját asztali menü.
     pub(crate) desk: Option<DeskWin>,
-    pub(crate) claude: Option<ClaudeWeb>,
+    /// Az AI-fiókok (claude.ai, chatgpt.com) rejtett belépő- és lekérdezőablakai.
+    pub(crate) usage_web: Vec<UsageWeb>,
     /// Melyik képernyő információs paneljén nyitották meg a beállításokat, illetve a Start
     /// menüt / keresőt: a gomb csak ott világít.
     pub(crate) settings_bar: Option<usize>,
@@ -218,6 +219,8 @@ pub(crate) struct Hub {
     pub(crate) usage_wake: Option<Sender<()>>,
     pub(crate) thread_usage: Option<serde_json::Value>,
     pub(crate) last_usage: Option<String>,
+    /// A ChatGPT-fiókok kerete a Codex-modulnak (legutóbb küldött üzenet).
+    pub(crate) last_codexweb: Option<String>,
     /// A csatolt naptárak letöltése (az oldalpanelnek és az Események modulnak).
     pub(crate) calendar: CalendarCache,
 
@@ -271,7 +274,7 @@ pub(crate) struct Popups {
     pub(crate) health: Option<BannerWin>,
     pub(crate) net: Option<BannerWin>,
     pub(crate) desk: Option<DeskWin>,
-    pub(crate) claude: Option<ClaudeWeb>,
+    pub(crate) usage_web: Vec<UsageWeb>,
 }
 
 /// Az indulás körülményei (a main.rs állítja össze, a `Hub::new` kapja meg).
@@ -293,7 +296,7 @@ impl Hub {
     /// minden más alapállapotban (üres gyorsítótárak, azonnal esedékes időzítők).
     pub(crate) fn new(cfg: Config, cfg_path: PathBuf, bars: Vec<Bar>, popups: Popups, start: Startup) -> Hub {
         let now = Instant::now();
-        let Popups { settings, peek, fly, launcher, health, net, desk, claude } = popups;
+        let Popups { settings, peek, fly, launcher, health, net, desk, usage_web } = popups;
         Hub {
             // beállítás
             matchers: cfg.apps.iter().map(Matcher::new).collect(),
@@ -338,7 +341,7 @@ impl Hub {
             health,
             net,
             desk,
-            claude,
+            usage_web,
             settings_bar: None,
             launcher_bar: None,
             quick_along: HashMap::new(),
@@ -361,6 +364,7 @@ impl Hub {
             usage_wake: start.usage_wake,
             thread_usage: None,
             last_usage: None,
+            last_codexweb: None,
             calendar: CalendarCache::new(now + Duration::from_secs(5)),
             // időzített figyelések
             health_timer: HealthTimer::new(now),
@@ -609,6 +613,9 @@ impl Hub {
             if !self.codex_feed.sent.is_empty() {
                 self.eval_bar(idx, &self.codex_feed.sent);
             }
+            if let Some(u) = &self.last_codexweb {
+                self.eval_bar(idx, u);
+            }
             if !self.periph_feed.sent.is_empty() {
                 self.eval_bar(idx, &self.periph_feed.sent);
             }
@@ -854,7 +861,8 @@ impl Hub {
                 "config" => self.open_config(),
                 "exit" => self.exit_requested = true,
                 "autostart" => self.set_autostart(msg["on"].as_bool().unwrap_or(false)),
-                "claude-login" => self.claude_show(),
+                "claude-login" => self.usage_login(Provider::Claude, msg["account"].as_str()),
+                "chatgpt-login" => self.usage_login(Provider::ChatGpt, msg["account"].as_str()),
                 // a MENÜ gomb nyitja és zárja a beállításokat (záráskor a felület animál)
                 "settings" => {
                     if self.settings_visible() {
@@ -1046,8 +1054,11 @@ impl Hub {
         }
 
         // a claude.ai használati adatok ötpercenkénti frissítése (belépés közben nem)
-        if self.claude.as_ref().is_some_and(|c| !c.visible && Instant::now() >= c.next_fetch) {
-            self.claude_fetch();
+        for i in 0..self.usage_web.len() {
+            let c = &self.usage_web[i];
+            if !c.visible && Instant::now() >= c.next_fetch {
+                self.usage_fetch(i);
+            }
         }
 
         if self.relayout_pending && Instant::now() >= self.suppress_until {
@@ -1215,6 +1226,7 @@ impl Hub {
             }
         }
         self.last_usage = None;
+        self.last_codexweb = None;
         self.last_state.clear();
         // nyitott beállításoknál (pl. panelcsere után) a munkaterület változhatott
         if self.settings_visible() {

@@ -33,7 +33,7 @@ mod wintrack;
 mod wmi;
 
 use crate::appbar::Edge;
-use crate::hub::claude::make_claude_window;
+use crate::hub::claude::make_usage_window;
 use crate::hub::deskmenu::DeskWin;
 use crate::hub::flyout::FlyWin;
 use crate::hub::health::{BANNER_H, BANNER_W, BannerWin};
@@ -103,10 +103,11 @@ enum UserEvent {
     Usage(String),
     /// Fájlhúzás az ikonsáv fölött: sáv, fázis ("over", "drop", "leave"), pozíció, fájlok.
     Drag(usize, &'static str, i32, i32, Vec<String>),
-    /// A claude.ai ablak üzenete (használati adat vagy belépés szükséges).
-    ClaudeWeb(String),
-    /// A claude.ai ablakban betöltődött egy oldal.
-    ClaudeLoaded(String),
+    /// Egy AI-fiók (claude.ai, chatgpt.com) ablakának üzenete: a fiók sorszáma és az üzenet
+    /// (használati adat vagy belépés szükséges).
+    ClaudeWeb(usize, String),
+    /// Egy AI-fiók ablakában betöltődött egy oldal.
+    ClaudeLoaded(usize, String),
     /// A teljes képernyős beállítások üzenete.
     SettingsIpc(String),
     /// Az ablakelőnézet üzenete.
@@ -409,9 +410,28 @@ fn main() {
         net: popup("kapcsolat", net_url(&cfg), banner, false, UserEvent::NetIpc).map(BannerWin::new),
         // az asztali menü: a kattintás képernyőjére igazodik (lásd hub/deskmenu.rs)
         desk: popup("asztali menü", desk_url(&cfg), (320, 400), true, UserEvent::DeskIpc).map(DeskWin::new),
-        // claude.ai ablak: rejtve indul, csak belépéskor jelenik meg
-        claude: if cfg.claude_usage { make_claude_window(&event_loop, &mut web_context, &cfg) } else { None },
+        // az AI-fiókok ablakai: rejtve indulnak, csak belépéskor jelennek meg
+        usage_web: Vec::new(),
     };
+    // Minden AI-fióknak saját böngészőprofil (a belépések így nem keverednek); a "default"
+    // Claude-fiók a közös profilt használja, mint régen. A profilok a program végéig élnek.
+    let mut usage_contexts: Vec<WebContext> = Vec::new();
+    let mut popups = popups;
+    for account in cfg.usage_account_list() {
+        let idx = popups.usage_web.len();
+        let made = match account.profile_dir() {
+            None => make_usage_window(&event_loop, &mut web_context, &cfg, idx, &account),
+            Some(dir) => {
+                let mut ctx = WebContext::new(Some(data_dir().join(dir)));
+                let made = make_usage_window(&event_loop, &mut ctx, &cfg, idx, &account);
+                usage_contexts.push(ctx);
+                made
+            }
+        };
+        if let Some(w) = made {
+            popups.usage_web.push(w);
+        }
+    }
     ICONS_EDGE.store(edge_index(icons_edge_of(&cfg)), Ordering::Relaxed);
 
     let orig_taskbar = if hide_taskbar {
@@ -496,6 +516,8 @@ fn main() {
     let started = Instant::now();
     let mut next_poll = Instant::now();
     event_loop.run(move |event, target, control_flow| {
+        // a fiókok böngészőprofiljai a program végéig élnek
+        let _ = &usage_contexts;
         match event {
             Event::UserEvent(ev) => match ev {
                 UserEvent::Ipc(idx, msg) => hub.on_ipc(idx, &msg),
@@ -509,8 +531,8 @@ fn main() {
                 UserEvent::Hotkey(_) => {}
                 UserEvent::Usage(payload) => hub.on_usage(payload),
                 UserEvent::Drag(idx, phase, x, y, paths) => hub.on_drag(idx, phase, x, y, paths),
-                UserEvent::ClaudeWeb(raw) => hub.on_claude_web(&raw),
-                UserEvent::ClaudeLoaded(url) => hub.on_claude_loaded(&url),
+                UserEvent::ClaudeWeb(i, raw) => hub.on_usage_web(i, &raw),
+                UserEvent::ClaudeLoaded(i, url) => hub.on_usage_loaded(i, &url),
                 UserEvent::SettingsIpc(raw) => hub.on_settings_ipc(&raw),
                 UserEvent::PeekIpc(raw) => hub.on_peek_ipc(&raw),
                 UserEvent::FlyIpc(raw) => hub.on_fly_ipc(&raw),
@@ -532,11 +554,13 @@ fn main() {
                 UserEvent::Hardware(v) => hub.on_hardware(v),
                 UserEvent::NetIpc(raw) => hub.on_net_ipc(&raw),
             },
-            // a claude.ai ablak bezárása csak elrejti
+            // egy AI-fiók belépőablakának bezárása csak elrejti
             Event::WindowEvent { window_id, event: WindowEvent::CloseRequested, .. }
-                if hub.claude.as_ref().is_some_and(|c| c.window.id() == window_id) =>
+                if hub.usage_web.iter().any(|c| c.window.id() == window_id) =>
             {
-                hub.claude_hide();
+                if let Some(i) = hub.usage_web.iter().position(|c| c.window.id() == window_id) {
+                    hub.usage_hide(i);
+                }
             }
             Event::WindowEvent { event: WindowEvent::ScaleFactorChanged { .. }, .. } => {
                 hub.relayout_pending = true;

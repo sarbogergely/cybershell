@@ -83,3 +83,39 @@
   .right.horiz :is(#claudeSec, #codexSec).compact .lim-head span { font-size: 10px; }
   .right.horiz :is(#claudeSec, #codexSec).compact .lim-head b { font-size: 17px; }
 }
+
+/* több fiók (config.json usageAccounts): fiókonként a név és az előfizetés, alatta a két keret
+   tömören (felirat és százalék, sáv, a nullázásig hátralévő idő); a Codex-modul is ezt használja */
+.accs { display: flex; flex-direction: column; gap: 7px; }
+.acc { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.acc-name { display: flex; justify-content: space-between; align-items: baseline; gap: 4px;
+  font: 700 9.5px/1.1 var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--c-main); }
+.acc-name span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acc-plan { flex: none; font-size: 8px; color: var(--c-alt); }
+.acc-lims { display: flex; flex-direction: column; gap: 3px; }
+.al { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.al-head { display: flex; justify-content: space-between; align-items: baseline;
+  font-size: 8.5px; letter-spacing: .06em; color: var(--c-text); font-variation-settings: "wdth" 85, "wght" 600; }
+.al-head b { font-size: 12px; letter-spacing: 0; color: var(--c-main); opacity: .78; font-variation-settings: "wdth" 75, "wght" 650; }
+.al .lim-bar { height: 4px; }
+.al .lim-reset { font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.al.warn .al-head b { color: var(--c-alt); }
+.al.warn .lim-bar i { background: var(--c-alt); box-shadow: 0 0 8px var(--c-alt-dim); }
+.al.hot .al-head b { color: var(--c-hot); }
+.al.hot .lim-bar i { background: var(--c-hot); box-shadow: 0 0 8px var(--c-hot-dim); }
+.acc-note { font: 400 9.5px/1.3 var(--f-mono); color: var(--c-text-dim); }
+.acc-lims .ib.acc-btn { height: 22px; margin-top: 1px; padding: 0 8px; font-size: 9px; }
+.acc-login .acc-name { color: var(--c-text-dim); }
+
+/* vízszintes panelen a fiókok egymás mellett, egy keret egy sor (felirat, sáv, százalék) */
+.right.horiz :is(#claudeSec, #codexSec).multi,
+.right.horiz :is(#claudeSec, #codexSec).multi.compact { width: auto; }
+.right.horiz .multi .accs { flex-direction: row; gap: 14px; }
+.right.horiz .multi .acc { width: 118px; flex: none; }
+.right.horiz .multi .al { display: grid; grid-template-columns: 34px minmax(0, 1fr) 30px; align-items: center; column-gap: 5px; }
+.right.horiz .multi .al-head { display: contents; }
+.right.horiz .multi .al-head span { grid-area: 1 / 1; }
+.right.horiz .multi .al .lim-bar { grid-area: 1 / 2; }
+.right.horiz .multi .al-head b { grid-area: 1 / 3; text-align: right; line-height: 1; }
+.right.horiz .multi .al .lim-reset { display: none; }
+.right.horiz .multi .acc-lims .ib.acc-btn { align-self: start; }

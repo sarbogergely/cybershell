@@ -16,9 +16,17 @@
         <span class="plan" id="codexPlan"></span>
       </div>`,
     setup(ctx) {
-      const { limitsHtml, hhmm, fitLimits } = window.HUB.usageLimits;
+      const { limitsHtml, hhmm, fitLimits, renderAccounts, latest, demoAccounts } = window.HUB.usageLimits;
       let codex = null;
+      // a config.json usageAccounts ChatGPT-fiókjai (chatgpt.com-ról); ha vannak, ezek látszanak
+      let web = null;
       const render = () => {
+        if (web && web.length) {
+          $('codexPlan').textContent = '';
+          renderAccounts(ctx, $('codexUsage'), web, 'chatgpt-login');
+          return;
+        }
+        ctx.el.classList.remove('multi');
         if (!codex) return;
         $('codexPlan').textContent = (codex.plan || '').toUpperCase();
         if (codex.status !== 'ok') {
@@ -32,7 +40,15 @@
       };
       window.addEventListener('resize', () => fitLimits(ctx, $('codexUsage')));
       const message = (msg) => {
+        if (msg.type === 'codexweb') {
+          web = Array.isArray(msg.accounts) ? msg.accounts : null;
+          if (web && web.length) $('codexTime').textContent = hhmm(new Date(latest(web)));
+          render();
+          return;
+        }
         if (msg.type !== 'codex') return;
+        // ha ChatGPT-fiókok is vannak, azok látszanak; a naplóból olvasott adatot csak eltesszük
+        if (web && web.length) { codex = msg; return; }
         codex = msg;
         $('codexTime').textContent = msg.at ? hhmm(new Date(msg.at)) : T('refresh');
         render();
@@ -40,6 +56,13 @@
       };
       $('codexRefresh').addEventListener('click', () => {
         $('codexTime').textContent = `${T('refresh')}…`;
+        if (ctx.demo && demoAccounts) {
+          const inH = (h) => Date.now() + h * 3600e3;
+          return setTimeout(() => message({ type: 'codexweb', accounts: [
+            { id: 'gpt', name: 'ChatGPT', status: 'ok', plan: 'plus', fetchedAt: Date.now(), limits: [
+              { key: 'five_hour', minutes: 300, pct: 23, resetsAt: inH(2.6) },
+              { key: 'seven_day', minutes: 10080, pct: 41, resetsAt: inH(77) }] }] }), 300);
+        }
         if (ctx.demo) {
           return setTimeout(() => message({ type: 'codex', status: 'ok', plan: 'plus', at: Date.now(), limits: [
             { key: 'five_hour', minutes: 300, pct: 23, resetsAt: Date.now() + 2.6 * 3600e3 },

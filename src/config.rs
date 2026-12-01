@@ -47,6 +47,11 @@ pub struct Config {
     pub activity: Activity,
     /// Mutassa-e a Claude 5 órás és heti használatát.
     pub claude_usage: bool,
+    /// A panelen mutatott AI-fiókok (Claude és ChatGPT), mindegyik a saját belépésével. Ha nincs
+    /// benne Claude-fiók, egyetlen névtelen Claude-fiók látszik (a `claudeUsage` szerint), mint
+    /// régen. A ChatGPT-fiókok a Codex szekcióban jelennek meg.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub usage_accounts: Vec<UsageAccount>,
     pub weather: Weather,
     /// A panel Hálózat moduljának beállítása (a ping célja).
     pub network: Network,
@@ -523,6 +528,7 @@ impl Default for Config {
             frame: Frame::default(),
             activity: Activity::default(),
             claude_usage: true,
+            usage_accounts: Vec::new(),
             weather: Weather::default(),
             network: Network::default(),
             currency: Currency::default(),
@@ -543,6 +549,65 @@ impl Default for Config {
             wallpaper: String::new(),
             apps: Vec::new(),
         }
+    }
+}
+
+/// Egy AI-fiók, amelynek a használati keretét a panel mutatja.
+#[derive(Deserialize, Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct UsageAccount {
+    /// Állandó azonosító (betű, szám, kötőjel): ebből lesz a fiók saját böngészőprofiljának neve,
+    /// ezért átnevezéskor ne változtasd, különben újra be kell lépni. A "default" azonosítójú
+    /// Claude-fiók a korábbi, közös profilt használja.
+    pub id: String,
+    /// A panelen látszó név (pl. „ADAM”, „Magán”).
+    pub name: String,
+    /// "claude" (claude.ai) vagy "chatgpt" (chatgpt.com, a Codex kerete).
+    pub provider: String,
+}
+
+impl UsageAccount {
+    /// A böngészőprofil mappanevéhez használható azonosító (kisbetű, szám, kötőjel, aláhúzás).
+    pub fn safe_id(&self) -> String {
+        let s: String = self
+            .id
+            .trim()
+            .to_lowercase()
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' })
+            .collect();
+        if s.is_empty() { "fiok".into() } else { s }
+    }
+
+    /// A böngészőprofil mappája a program adatmappáján belül, vagy `None`, ha a közös profilt
+    /// használja (a "default" Claude-fiók, a régi viselkedés).
+    pub fn profile_dir(&self) -> Option<String> {
+        if self.provider == "claude" && self.safe_id() == "default" {
+            None
+        } else {
+            Some(format!("WebView2-{}-{}", self.provider, self.safe_id()))
+        }
+    }
+}
+
+impl Config {
+    /// A ténylegesen kezelt fiókok: az ismert szolgáltatójú, egyedi azonosítójú bejegyzések;
+    /// ha nincs köztük Claude-fiók és a `claudeUsage` be van kapcsolva, elöl egy névtelen
+    /// "default" Claude-fiók. Kikapcsolt `claudeUsage` mellett a Claude-fiókok kimaradnak.
+    pub fn usage_account_list(&self) -> Vec<UsageAccount> {
+        let mut seen = std::collections::HashSet::new();
+        let mut list: Vec<UsageAccount> = self
+            .usage_accounts
+            .iter()
+            .filter(|a| a.provider == "claude" || a.provider == "chatgpt")
+            .filter(|a| a.provider != "claude" || self.claude_usage)
+            .filter(|a| seen.insert(a.profile_dir()))
+            .cloned()
+            .collect();
+        if self.claude_usage && !list.iter().any(|a| a.provider == "claude") {
+            list.insert(0, UsageAccount { id: "default".into(), name: String::new(), provider: "claude".into() });
+        }
+        list
     }
 }
 
@@ -800,6 +865,38 @@ pub fn save(path: &Path, cfg: &Config) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn usage_accounts() {
+        // nincs lista: egyetlen névtelen Claude-fiók a közös profillal (a régi viselkedés)
+        let c = Config::default();
+        let l = c.usage_account_list();
+        assert_eq!(l.len(), 1);
+        assert_eq!((l[0].id.as_str(), l[0].profile_dir()), ("default", None));
+        // a fájlba nem kerül üres lista
+        assert!(!serde_json::to_string(&c).unwrap().contains("usageAccounts"));
+
+        let c: Config = serde_json::from_str(
+            r#"{ "usageAccounts": [
+                { "id": "ADAM cég", "name": "ADAM", "provider": "claude" },
+                { "id": "magan", "name": "Magán", "provider": "claude" },
+                { "id": "magan", "name": "Dupla", "provider": "claude" },
+                { "id": "gpt", "name": "ChatGPT", "provider": "chatgpt" },
+                { "id": "x", "name": "Ismeretlen", "provider": "gemini" } ] }"#,
+        )
+        .unwrap();
+        let l = c.usage_account_list();
+        let names: Vec<&str> = l.iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(names, ["ADAM", "Magán", "ChatGPT"]);
+        assert_eq!(l[0].profile_dir().as_deref(), Some("WebView2-claude-adam-c-g"));
+        assert_eq!(l[2].profile_dir().as_deref(), Some("WebView2-chatgpt-gpt"));
+
+        // csak ChatGPT-fiók: elöl a névtelen Claude-fiók; kikapcsolt claudeUsage mellett nincs Claude
+        let mut c: Config = serde_json::from_str(r#"{ "usageAccounts": [ { "id": "gpt", "provider": "chatgpt" } ] }"#).unwrap();
+        assert_eq!(c.usage_account_list().iter().map(|a| a.provider.as_str()).collect::<Vec<_>>(), ["claude", "chatgpt"]);
+        c.claude_usage = false;
+        assert_eq!(c.usage_account_list().iter().map(|a| a.provider.as_str()).collect::<Vec<_>>(), ["chatgpt"]);
+    }
 
     fn sections(json: &str) -> Sections {
         let mut s: Sections = serde_json::from_str(json).unwrap();

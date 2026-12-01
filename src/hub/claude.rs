@@ -1,25 +1,76 @@
-//! Claude-használat: a claude.ai belépőablak, a lekérdezés és a háttérszál eredményének közzététele.
+//! AI-használat a weboldalakról: fiókonként egy rejtett belépő- és lekérdezőablak (claude.ai vagy
+//! chatgpt.com), a lekérdezés, és az eredmény közzététele a panelnek. Minden fióknak saját
+//! böngészőprofilja van (lásd `UsageAccount::profile_dir`), így a belépések nem keverednek.
 
 use crate::UserEvent;
-use crate::config::Config;
+use crate::config::{Config, UsageAccount};
 use crate::hub::Hub;
 use crate::{appbar, log, send};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 use tao::dpi::PhysicalPosition;
 use tao::window::{Window, WindowBuilder};
 use wry::http::Request;
 use wry::{WebContext, WebView, WebViewBuilder};
 
-/// A claude.ai ablak üresjárati oldala: könnyű, de a claude.ai-hoz tartozik,
-/// így innen elérhetők a saját fiókod adatai (a sütik a CyberShell saját böngészőprofiljában vannak).
-pub(crate) const CLAUDE_IDLE_URL: &str = "https://claude.ai/robots.txt";
+/// Melyik oldalról kérdezünk le.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Provider {
+    Claude,
+    ChatGpt,
+}
 
-pub(crate) const CLAUDE_LOGIN_URL: &str = "https://claude.ai/login";
+impl Provider {
+    pub(crate) fn from_name(s: &str) -> Provider {
+        if s == "chatgpt" { Provider::ChatGpt } else { Provider::Claude }
+    }
 
-/// A teljes claude.ai alkalmazás: ha a munkamenet „kötése” (lásd `ClaudeWeb::revived`)
-/// hosszabb kikapcsolás alatt lejárt, ennek betöltése megújítja.
-pub(crate) const CLAUDE_APP_URL: &str = "https://claude.ai/new";
+    pub(crate) fn site(self) -> &'static str {
+        match self {
+            Provider::Claude => "claude.ai",
+            Provider::ChatGpt => "chatgpt.com",
+        }
+    }
+
+    pub(crate) fn origin(self) -> &'static str {
+        match self {
+            Provider::Claude => "https://claude.ai",
+            Provider::ChatGpt => "https://chatgpt.com",
+        }
+    }
+
+    /// Az ablak üresjárati oldala: könnyű, de az oldalhoz tartozik, így innen elérhetők a
+    /// saját fiókod adatai (a sütik a fiók saját böngészőprofiljában vannak).
+    pub(crate) fn idle_url(self) -> &'static str {
+        match self {
+            Provider::Claude => "https://claude.ai/robots.txt",
+            Provider::ChatGpt => "https://chatgpt.com/robots.txt",
+        }
+    }
+
+    pub(crate) fn login_url(self) -> &'static str {
+        match self {
+            Provider::Claude => "https://claude.ai/login",
+            Provider::ChatGpt => "https://chatgpt.com/auth/login",
+        }
+    }
+
+    /// A teljes alkalmazás: ha a munkamenet „kötése” (lásd `UsageWeb::revived`) hosszabb
+    /// kikapcsolás alatt lejárt, ennek betöltése megújítja.
+    pub(crate) fn app_url(self) -> &'static str {
+        match self {
+            Provider::Claude => "https://claude.ai/new",
+            Provider::ChatGpt => "https://chatgpt.com/",
+        }
+    }
+
+    fn fetch_js(self) -> &'static str {
+        match self {
+            Provider::Claude => CLAUDE_FETCH_JS,
+            Provider::ChatGpt => CHATGPT_FETCH_JS,
+        }
+    }
+}
 
 /// A claude.ai oldalon futó lekérdezés: a bejelentkezett fiók szervezete, majd annak
 /// használati adatai. Ugyanazt az adatot kéri le, amit a claude.ai beállításai is mutatnak.
@@ -44,44 +95,90 @@ pub(crate) const CLAUDE_FETCH_JS: &str = r#"(async () => {
   }
 })();"#;
 
-/// A claude.ai belépő- és lekérdezőablak.
-pub(crate) struct ClaudeWeb {
+/// A chatgpt.com oldalon futó lekérdezés: a munkamenet hozzáférési tokenjével ugyanazt a
+/// keretet kéri le, amit a Codex is mutat (5 órás és heti ablak). A token az oldalon belül
+/// marad, a programhoz csak a használati adat jut el.
+pub(crate) const CHATGPT_FETCH_JS: &str = r#"(async () => {
+  const post = window.ipc ? (s) => window.ipc.postMessage(s) : (s) => window.chrome.webview.postMessage(s);
+  const send = (m) => post(JSON.stringify(Object.assign({ type: 'claude-web' }, m)));
+  if (location.origin !== 'https://chatgpt.com') return send({ status: 'skip' });
+  try {
+    const s = await fetch('/api/auth/session', { credentials: 'include', headers: { accept: 'application/json' } });
+    if (s.status === 401 || s.status === 403) return send({ status: 'login', code: s.status });
+    if (!s.ok) return send({ status: 'error', code: s.status });
+    const sess = await s.json().catch(() => null);
+    if (!sess || !sess.accessToken) return send({ status: 'login', code: 0 });
+    const headers = { accept: 'application/json', authorization: `Bearer ${sess.accessToken}` };
+    const acc = sess.account || {};
+    if (acc.id) headers['chatgpt-account-id'] = acc.id;
+    const u = await fetch('/backend-api/wham/usage', { credentials: 'include', headers });
+    if (u.status === 401) return send({ status: 'login', code: 401 });
+    if (!u.ok) return send({ status: 'error', code: u.status });
+    send({ status: 'ok', usage: await u.json(), plan: String(acc.planType || acc.plan_type || '') });
+  } catch (e) {
+    send({ status: 'error', message: String(e).slice(0, 120) });
+  }
+})();"#;
+
+/// Egy fiók belépő- és lekérdezőablaka.
+pub(crate) struct UsageWeb {
+    pub(crate) account: UsageAccount,
+    pub(crate) provider: Provider,
     pub(crate) window: Window,
     pub(crate) webview: WebView,
     pub(crate) visible: bool,
     pub(crate) next_fetch: Instant,
-    /// A legutóbbi sikeres lekérés ideje és eredménye.
-    pub(crate) ok: Option<(Instant, String)>,
+    /// A legutóbbi sikeres lekérés ideje és eredménye (a panel fiók-bejegyzése).
+    pub(crate) ok: Option<(Instant, Value)>,
     /// A belépés sütijeit ebben a futásban már tartóssá tettük-e.
     pub(crate) persisted: bool,
     /// A claude.ai a belépést az eszközhöz köti (`__Host-sessionBinding`, néhány percig
     /// érvényes, futás közben folyamatosan megújul). Ha a program hosszabb ideig nem futott,
     /// a kötés lejár, és a puszta lekérdezés „nincs belépve” választ kap, pedig a belépés
-    /// (sessionKey) még érvényes. Ilyenkor egyszer betöltjük a teljes claude.ai oldalt,
-    /// ami megújítja a kötést, és csak ha ezután sem megy, kérünk újra belépést.
+    /// (sessionKey) még érvényes. Ilyenkor egyszer betöltjük a teljes oldalt, ami megújítja
+    /// a kötést, és csak ha ezután sem megy, kérünk újra belépést.
     pub(crate) revived: bool,
-    /// Mit mondott legutóbb a claude.ai: "pending" (még nem válaszolt), "ok", "login"
+    /// Mit mondott legutóbb az oldal: "pending" (még nem válaszolt), "ok", "login"
     /// (valóban nincs belépve) vagy "error" (nem érhető el, pl. induláskor még nincs hálózat).
     /// Belépést csak "login" esetén kérünk.
     pub(crate) state: &'static str,
 }
 
-/// A claude.ai ablak: rejtve indul, csak belépéskor jelenik meg. A sütik a CyberShell saját
-/// böngészőprofiljában maradnak, az asztali Claude apphoz nem nyúlunk.
-pub(crate) fn make_claude_window(
+impl UsageWeb {
+    /// A naplóban és az ablak címében: „claude.ai” vagy „claude.ai (ADAM)”.
+    pub(crate) fn label(&self) -> String {
+        if self.account.name.trim().is_empty() {
+            self.provider.site().to_string()
+        } else {
+            format!("{} ({})", self.provider.site(), self.account.name.trim())
+        }
+    }
+}
+
+/// Egy fiók ablaka: rejtve indul, csak belépéskor jelenik meg. A sütik a fiók saját
+/// böngészőprofiljában maradnak (`web_context`), az asztali Claude apphoz nem nyúlunk.
+pub(crate) fn make_usage_window(
     target: &tao::event_loop::EventLoopWindowTarget<UserEvent>,
     web_context: &mut WebContext,
     cfg: &Config,
-) -> Option<ClaudeWeb> {
+    idx: usize,
+    account: &UsageAccount,
+) -> Option<UsageWeb> {
+    let provider = Provider::from_name(&account.provider);
     let (mon, _) = appbar::primary_monitor();
+    let name = account.name.trim();
+    let site = if name.is_empty() { provider.site().to_string() } else { format!("{} ({name})", provider.site()) };
+    let title = match cfg.language.as_str() {
+        "en" => format!("CyberShell – sign in to {site}"),
+        "pl" => format!("CyberShell – logowanie: {site}"),
+        "de" => format!("CyberShell – Anmeldung: {site}"),
+        "es" => format!("CyberShell – iniciar sesión: {site}"),
+        _ => format!("CyberShell – belépés: {site}"),
+    };
+    // a több fiók ablaka kicsit eltolva nyílik, hogy látszódjon, melyik melyik
+    let shift = (idx as i32 % 6) * 28;
     let window = WindowBuilder::new()
-        .with_title(match cfg.language.as_str() {
-            "en" => "CyberShell – sign in to claude.ai",
-            "pl" => "CyberShell – logowanie do claude.ai",
-            "de" => "CyberShell – bei claude.ai anmelden",
-            "es" => "CyberShell – iniciar sesión en claude.ai",
-            _ => "CyberShell – belépés a claude.ai-ra",
-        })
+        .with_title(title)
         // a tálcán az exe saját ikonja látszódjon (assets/cybershell.rc, 1-es azonosító)
         .with_window_icon({
             use tao::platform::windows::IconExtWindows;
@@ -89,29 +186,31 @@ pub(crate) fn make_claude_window(
         })
         .with_visible(false)
         .with_inner_size(tao::dpi::LogicalSize::new(480.0, 760.0))
-        .with_position(PhysicalPosition::new((mon.left + mon.right) / 2 - 300, (mon.top + mon.bottom) / 2 - 470))
+        .with_position(PhysicalPosition::new((mon.left + mon.right) / 2 - 300 + shift, (mon.top + mon.bottom) / 2 - 470 + shift))
         .build(target)
         .ok();
     window.and_then(|window| {
         let webview = WebViewBuilder::new_with_web_context(web_context)
-            .with_url(CLAUDE_IDLE_URL)
+            .with_url(provider.idle_url())
             .with_background_color(cfg.bg_rgba())
-            .with_ipc_handler(|req: Request<String>| send(UserEvent::ClaudeWeb(req.body().clone())))
+            .with_ipc_handler(move |req: Request<String>| send(UserEvent::ClaudeWeb(idx, req.body().clone())))
             // A Google-belépés felugró ablakban zajlik; alapból ezt a komponens letiltaná,
-            // és a claude.ai „There was an error logging you in” hibát adna.
+            // és az oldal „There was an error logging you in” hibát adna.
             .with_new_window_req_handler(|url: String, _features| {
-                log(format!("claude.ai felugró ablak: {}", url.split('?').next().unwrap_or("")));
+                log(format!("belépés felugró ablak: {}", url.split('?').next().unwrap_or("")));
                 if url.starts_with("https://") { wry::NewWindowResponse::Allow } else { wry::NewWindowResponse::Deny }
             })
-            .with_on_page_load_handler(|ev, url| {
+            .with_on_page_load_handler(move |ev, url| {
                 if matches!(ev, wry::PageLoadEvent::Finished) {
-                    send(UserEvent::ClaudeLoaded(url));
+                    send(UserEvent::ClaudeLoaded(idx, url));
                 }
             })
             .build(&window)
-            .map_err(|e| log(format!("claude.ai ablak nem hozható létre: {e}")))
+            .map_err(|e| log(format!("{site} ablak nem hozható létre: {e}")))
             .ok()?;
-        Some(ClaudeWeb {
+        Some(UsageWeb {
+            account: account.clone(),
+            provider,
             window,
             webview,
             visible: false,
@@ -124,18 +223,19 @@ pub(crate) fn make_claude_window(
     })
 }
 
-/// A claude.ai munkamenet-sütijeit (amelyek a program bezárásakor elvesznének)
-/// 30 napig érvényesre állítja, hogy újraindítás után se kelljen újra belépni.
-/// A sütik a CyberShell saját böngészőprofiljában maradnak; értéküket nem írjuk ki.
-pub(crate) fn persist_claude_cookies(webview: &WebView) -> usize {
-    let Ok(cookies) = webview.cookies_for_url("https://claude.ai") else {
+/// A munkamenet-sütiket (amelyek a program bezárásakor elvesznének) 30 napig érvényesre
+/// állítja, hogy újraindítás után se kelljen újra belépni. A sütik a fiók saját
+/// böngészőprofiljában maradnak; értéküket nem írjuk ki.
+pub(crate) fn persist_cookies(webview: &WebView, origin: &str) -> usize {
+    let Ok(cookies) = webview.cookies_for_url(origin) else {
         return 0;
     };
     let mut n = 0;
     for mut c in cookies {
         let session = matches!(c.expires(), None | Some(wry::cookie::Expiration::Session));
         // a Cloudflare rövid életű sütijeit nem bántjuk
-        if session && !c.name().starts_with("__cf") && !c.name().starts_with("cf_") {
+        let cf = ["__cf", "cf_", "_cf"].iter().any(|p| c.name().starts_with(p));
+        if session && !cf {
             c.set_max_age(wry::cookie::time::Duration::days(30));
             if webview.set_cookie(&c).is_ok() {
                 n += 1;
@@ -145,8 +245,8 @@ pub(crate) fn persist_claude_cookies(webview: &WebView) -> usize {
     n
 }
 
-/// A claude.ai használati válaszából a panel üzenete (ugyanaz a forma, mint a háttérszálé).
-pub(crate) fn claude_web_payload(v: &serde_json::Value) -> serde_json::Value {
+/// A claude.ai használati válaszából a panel bejegyzése (ugyanaz a forma, mint a háttérszálé).
+pub(crate) fn claude_web_payload(v: &Value) -> Value {
     let u = &v["usage"];
     let caps: Vec<String> =
         v["caps"].as_array().map(|a| a.iter().filter_map(|c| c.as_str().map(str::to_lowercase)).collect()).unwrap_or_default();
@@ -174,10 +274,61 @@ pub(crate) fn claude_web_payload(v: &serde_json::Value) -> serde_json::Value {
     json!({ "type": "usage", "status": "ok", "plan": plan, "limits": limits, "fetchedAt": now, "source": "web" })
 }
 
+/// Egy JSON-értékben (bármilyen mélyen) az az objektum, amelyben a keretablakok vannak
+/// (`primary_window`/`secondary_window` vagy a Codex-naplók `primary`/`secondary` alakja).
+fn find_windows(v: &Value, depth: u32) -> Option<&Value> {
+    let o = v.as_object()?;
+    let has = |k: &str| o.get(k).is_some_and(|w| w.get("used_percent").is_some());
+    if has("primary_window") || has("secondary_window") || has("primary") || has("secondary") {
+        return Some(v);
+    }
+    if depth == 0 {
+        return None;
+    }
+    o.values().find_map(|x| find_windows(x, depth - 1))
+}
+
+/// A chatgpt.com használati válaszából a panel bejegyzése: az 5 órás és a heti keret
+/// (a Codex-modul formájában: kulcs, ablak hossza percben, százalék, nullázás ideje ms-ban).
+pub(crate) fn chatgpt_web_payload(v: &Value) -> Value {
+    let u = &v["usage"];
+    let plan = u["plan_type"].as_str().or_else(|| v["plan"].as_str()).unwrap_or("").to_lowercase();
+    let now_s = crate::unix_ms() as f64 / 1000.0;
+    let mut limits = Vec::new();
+    if let Some(w) = find_windows(u, 3) {
+        for k in ["primary_window", "secondary_window", "primary", "secondary"] {
+            let l = &w[k];
+            let Some(pct) = l["used_percent"].as_f64() else { continue };
+            let secs = l["limit_window_seconds"].as_f64().or_else(|| l["window_minutes"].as_f64().map(|m| m * 60.0)).unwrap_or(0.0);
+            let minutes = (secs / 60.0).round() as u64;
+            let reset = l["reset_at"]
+                .as_f64()
+                .or_else(|| l["resets_at"].as_f64())
+                .or_else(|| l["reset_after_seconds"].as_f64().map(|s| now_s + s))
+                .or_else(|| l["resets_in_seconds"].as_f64().map(|s| now_s + s));
+            let key = match minutes {
+                290..=310 => "five_hour",
+                10_000..=10_200 => "seven_day",
+                _ => "",
+            };
+            limits.push(json!({
+                "key": key,
+                "minutes": minutes,
+                "pct": pct,
+                "resetsAt": reset.map(|r| (if r < 100_000_000_000.0 { r * 1000.0 } else { r }) as u64),
+            }));
+        }
+    }
+    if limits.is_empty() {
+        return json!({ "status": "error", "plan": plan, "message": "Ismeretlen válasz a chatgpt.com-tól." });
+    }
+    json!({ "status": "ok", "plan": plan, "limits": limits, "fetchedAt": crate::unix_ms(), "source": "web" })
+}
+
 impl Hub {
     /// A háttérszál eredménye (állapotsor vagy közvetlen lekérés).
     pub(crate) fn on_usage(&mut self, payload: String) {
-        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&payload) {
+        if let Ok(v) = serde_json::from_str::<Value>(&payload) {
             // csak állapotváltozáskor naplózunk, hogy ne teljen meg a napló
             let changed = self.thread_usage.as_ref().map(|t| t["status"] != v["status"] || t["message"] != v["message"]).unwrap_or(true);
             if changed {
@@ -188,86 +339,145 @@ impl Hub {
         self.publish_usage();
     }
 
-    /// A legjobb elérhető adat kiküldése a panelnek: a claude.ai-ról frissen lekért,
-    /// ha nincs, a háttérszálé, ha az sincs, belépésre hívó üzenet.
-    pub(crate) fn publish_usage(&mut self) {
-        let fresh_web = self
-            .claude
-            .as_ref()
-            .and_then(|c| c.ok.as_ref())
-            .filter(|(at, _)| at.elapsed() < Duration::from_secs(15 * 60))
-            .map(|(_, p)| p.clone());
-        let payload = if let Some(p) = fresh_web {
-            p
-        } else if let Some(t) = self.thread_usage.as_ref().filter(|t| t["status"] == "ok") {
-            t.to_string()
-        } else if let Some(state) = self.claude.as_ref().map(|c| c.state).filter(|s| *s != "login") {
-            // a claude.ai még nem válaszolt, vagy nem érhető el: ez nem kijelentkezés
-            json!({ "type": "usage", "status": if state == "error" { "offline" } else { "wait" }, "plan": "" }).to_string()
+    /// Egy fiók bejegyzése a panelnek: a frissen lekért adat; ha nincs, a háttérszálé (csak
+    /// egyetlen Claude-fióknál, mert nem tudni, melyik fiókhoz tartozik); ha az sincs, a
+    /// kapcsolódás állapota vagy belépésre hívás.
+    fn account_entry(&self, c: &UsageWeb, fallback: Option<&Value>) -> Value {
+        let mut entry = if let Some((_, p)) = c.ok.as_ref().filter(|(at, _)| at.elapsed() < Duration::from_secs(15 * 60)) {
+            p.clone()
+        } else if let Some(t) = fallback.filter(|t| t["status"] == "ok") {
+            t.clone()
+        } else if c.state != "login" {
+            // az oldal még nem válaszolt, vagy nem érhető el: ez nem kijelentkezés
+            json!({ "status": if c.state == "error" { "offline" } else { "wait" }, "plan": "" })
         } else {
-            json!({ "type": "usage", "status": "login", "plan": "" }).to_string()
+            json!({ "status": "login", "plan": "" })
+        };
+        if let Some(o) = entry.as_object_mut() {
+            o.remove("type");
+            o.insert("id".into(), json!(c.account.safe_id()));
+            o.insert("name".into(), json!(c.account.name.trim()));
+            o.insert("site".into(), json!(c.provider.site()));
+        }
+        entry
+    }
+
+    /// A legjobb elérhető adat kiküldése a panelnek. A Claude-modul `usage` üzenete az első
+    /// fiók adatait a régi formában is tartalmazza, a fiókok listáját az `accounts` mezőben;
+    /// a ChatGPT-fiókoké a Codex-modulnak megy (`codexweb`).
+    pub(crate) fn publish_usage(&mut self) {
+        let claude: Vec<&UsageWeb> = self.usage_web.iter().filter(|c| c.provider == Provider::Claude).collect();
+        let fallback = if claude.len() <= 1 { self.thread_usage.as_ref() } else { None };
+        let payload = if claude.is_empty() {
+            // nincs claude.ai ablak (nem jött létre): csak a háttérszál adata
+            match self.thread_usage.as_ref().filter(|t| t["status"] == "ok") {
+                Some(t) => t.to_string(),
+                None => json!({ "type": "usage", "status": "login", "plan": "" }).to_string(),
+            }
+        } else {
+            let accounts: Vec<Value> = claude.iter().map(|c| self.account_entry(c, fallback)).collect();
+            let mut top = accounts[0].clone();
+            if let Some(o) = top.as_object_mut() {
+                o.insert("type".into(), json!("usage"));
+                o.insert("accounts".into(), json!(accounts));
+            }
+            top.to_string()
         };
         if self.last_usage.as_deref() != Some(payload.as_str()) {
             self.eval_info(&payload);
             self.last_usage = Some(payload);
         }
-    }
 
-    pub(crate) fn claude_fetch(&mut self) {
-        if let Some(c) = self.claude.as_mut() {
-            c.next_fetch = Instant::now() + Duration::from_secs(5 * 60);
-            if c.state == "error" {
-                // ha az oldal sem töltődött be (nem volt hálózat), előbb azt töltjük újra;
-                // a betöltés végén magától lekérdez
-                let _ = c.webview.load_url(CLAUDE_IDLE_URL);
-            } else {
-                let _ = c.webview.evaluate_script(CLAUDE_FETCH_JS);
+        let gpt: Vec<Value> =
+            self.usage_web.iter().filter(|c| c.provider == Provider::ChatGpt).map(|c| self.account_entry(c, None)).collect();
+        if !gpt.is_empty() {
+            let payload = json!({ "type": "codexweb", "accounts": gpt }).to_string();
+            if self.last_codexweb.as_deref() != Some(payload.as_str()) {
+                self.eval_info(&payload);
+                self.last_codexweb = Some(payload);
             }
         }
     }
 
-    pub(crate) fn claude_show(&mut self) {
-        if let Some(c) = self.claude.as_mut() {
-            log("claude.ai belépőablak megnyitva");
-            let _ = c.webview.load_url(CLAUDE_LOGIN_URL);
+    /// Egy fiók lekérdezése (az ablakában futó szkripttel).
+    pub(crate) fn usage_fetch(&mut self, i: usize) {
+        if let Some(c) = self.usage_web.get_mut(i) {
+            c.next_fetch = Instant::now() + Duration::from_secs(5 * 60);
+            if c.state == "error" {
+                // ha az oldal sem töltődött be (nem volt hálózat), előbb azt töltjük újra;
+                // a betöltés végén magától lekérdez
+                let _ = c.webview.load_url(c.provider.idle_url());
+            } else {
+                let _ = c.webview.evaluate_script(c.provider.fetch_js());
+            }
+        }
+    }
+
+    /// Egy szolgáltató összes (épp nem belépés alatt álló) fiókjának lekérdezése.
+    pub(crate) fn usage_fetch_provider(&mut self, p: Provider) {
+        for i in 0..self.usage_web.len() {
+            if self.usage_web[i].provider == p && !self.usage_web[i].visible {
+                self.usage_fetch(i);
+            }
+        }
+    }
+
+    /// A panel „Belépés” gombja: a megadott azonosítójú fiók ablaka (ha nincs megadva vagy
+    /// nem található, a szolgáltató első kijelentkezett, végül első fiókja).
+    pub(crate) fn usage_login(&mut self, p: Provider, id: Option<&str>) {
+        let of = |c: &&UsageWeb| c.provider == p;
+        let i = self
+            .usage_web
+            .iter()
+            .position(|c| of(&c) && id.is_some_and(|id| c.account.safe_id() == id))
+            .or_else(|| self.usage_web.iter().position(|c| of(&c) && c.state == "login"))
+            .or_else(|| self.usage_web.iter().position(|c| of(&c)));
+        if let Some(i) = i {
+            self.usage_show(i);
+        }
+    }
+
+    pub(crate) fn usage_show(&mut self, i: usize) {
+        if let Some(c) = self.usage_web.get_mut(i) {
+            log(format!("{} belépőablak megnyitva", c.label()));
+            let _ = c.webview.load_url(c.provider.login_url());
             c.window.set_visible(true);
             c.window.set_focus();
             c.visible = true;
         }
     }
 
-    pub(crate) fn claude_hide(&mut self) {
-        if let Some(c) = self.claude.as_mut() {
+    pub(crate) fn usage_hide(&mut self, i: usize) {
+        if let Some(c) = self.usage_web.get_mut(i) {
             c.window.set_visible(false);
             c.visible = false;
-            // a nehéz claude.ai alkalmazás helyett egy üres oldalon várakozunk
-            let _ = c.webview.load_url(CLAUDE_IDLE_URL);
+            // a nehéz webalkalmazás helyett egy üres oldalon várakozunk
+            let _ = c.webview.load_url(c.provider.idle_url());
         }
     }
 
-    /// A claude.ai ablakban betöltődött egy oldal: ha a claude.ai-on vagyunk, lekérdezünk.
+    /// Az ablakban betöltődött egy oldal: ha a szolgáltató oldalán vagyunk, lekérdezünk.
     /// A teljes alkalmazás betöltése után (munkamenet megújítása) hagyunk időt az oldalnak.
-    pub(crate) fn on_claude_loaded(&mut self, url: &str) {
-        if !url.starts_with("https://claude.ai/") {
+    pub(crate) fn on_usage_loaded(&mut self, i: usize, url: &str) {
+        let Some(c) = self.usage_web.get_mut(i) else { return };
+        if !url.starts_with(&format!("{}/", c.provider.origin())) {
             return;
         }
-        if let Some(c) = self.claude.as_mut()
-            && !c.visible
-            && url.starts_with(CLAUDE_APP_URL)
-        {
+        if !c.visible && c.revived && !url.starts_with(c.provider.idle_url()) {
             c.next_fetch = Instant::now() + Duration::from_secs(6);
             return;
         }
-        self.claude_fetch();
+        self.usage_fetch(i);
     }
 
-    pub(crate) fn on_claude_web(&mut self, raw: &str) {
-        let Ok(v) = serde_json::from_str::<serde_json::Value>(raw) else { return };
+    pub(crate) fn on_usage_web(&mut self, i: usize, raw: &str) {
+        let Ok(v) = serde_json::from_str::<Value>(raw) else { return };
+        let Some(label) = self.usage_web.get(i).map(UsageWeb::label) else { return };
         let status = v["status"].as_str().unwrap_or("");
         if status == "skip" {
-            // nem a claude.ai oldalon vagyunk (pl. hibaoldal, mert nem volt hálózat):
+            // nem a szolgáltató oldalán vagyunk (pl. hibaoldal, mert nem volt hálózat):
             // fél perc múlva újratöltjük az oldalt
-            if let Some(c) = self.claude.as_mut()
+            if let Some(c) = self.usage_web.get_mut(i)
                 && !c.visible
                 && c.state != "ok"
             {
@@ -278,66 +488,102 @@ impl Hub {
             return;
         }
         log(format!(
-            "Claude-használat (claude.ai): {status} {}{}",
+            "AI-használat ({label}): {status} {}{}",
             v["code"].as_i64().map(|c| format!("HTTP {c} ")).unwrap_or_default(),
             v["message"].as_str().unwrap_or("")
         ));
         match status {
             "ok" => {
-                let payload = claude_web_payload(&v);
-                if payload["status"] != "ok" {
+                let provider = self.usage_web[i].provider;
+                let entry = match provider {
+                    Provider::Claude => claude_web_payload(&v),
+                    Provider::ChatGpt => chatgpt_web_payload(&v),
+                };
+                if entry["status"] != "ok" {
                     // ismeretlen formátum: a kulcsneveket naplózzuk (használati adat, nem titok)
                     let keys: Vec<&str> = v["usage"].as_object().map(|o| o.keys().map(|k| k.as_str()).collect()).unwrap_or_default();
-                    log(format!("ismeretlen válasz, kulcsok: {keys:?}"));
+                    log(format!("ismeretlen válasz ({label}), kulcsok: {keys:?}"));
                 }
-                if let Some(c) = self.claude.as_mut()
-                    && payload["status"] == "ok"
-                {
+                let c = &mut self.usage_web[i];
+                if entry["status"] == "ok" {
                     c.state = "ok";
-                    c.ok = Some((Instant::now(), payload.to_string()));
+                    c.ok = Some((Instant::now(), entry));
                     if !c.persisted {
                         c.persisted = true;
-                        let n = persist_claude_cookies(&c.webview);
-                        log(format!("claude.ai belépés megjegyezve ({n} süti)"));
+                        let n = persist_cookies(&c.webview, c.provider.origin());
+                        log(format!("{label}: belépés megjegyezve ({n} süti)"));
                     }
                 }
-                if self.claude.as_ref().is_some_and(|c| c.visible) {
-                    self.claude_hide();
-                } else if let Some(c) = self.claude.as_mut()
-                    && c.revived
-                {
-                    log("claude.ai: a munkamenet megújult");
-                    let _ = c.webview.load_url(CLAUDE_IDLE_URL);
+                let (visible, revived) = (c.visible, c.revived);
+                if visible {
+                    self.usage_hide(i);
+                } else if revived {
+                    log(format!("{label}: a munkamenet megújult"));
+                    let c = &self.usage_web[i];
+                    let _ = c.webview.load_url(c.provider.idle_url());
                 }
                 // egy későbbi lejáratnál újra megpróbálhatjuk a megújítást
-                if let Some(c) = self.claude.as_mut() {
-                    c.revived = false;
-                }
+                self.usage_web[i].revived = false;
             }
             "login" => {
-                if let Some(c) = self.claude.as_mut() {
-                    // először megpróbáljuk megújítani a munkamenetet (lásd `revived`)
-                    if !c.revived && !c.visible {
-                        c.revived = true;
-                        log("claude.ai: a munkamenet lejárt kötését a teljes oldal betöltésével megújítom");
-                        c.next_fetch = Instant::now() + Duration::from_secs(60);
-                        let _ = c.webview.load_url(CLAUDE_APP_URL);
-                        return;
-                    }
-                    c.ok = None;
-                    c.state = "login";
+                let c = &mut self.usage_web[i];
+                // először megpróbáljuk megújítani a munkamenetet (lásd `revived`)
+                if !c.revived && !c.visible {
+                    c.revived = true;
+                    log(format!("{label}: a munkamenet lejárt kötését a teljes oldal betöltésével megújítom"));
+                    c.next_fetch = Instant::now() + Duration::from_secs(60);
+                    let _ = c.webview.load_url(c.provider.app_url());
+                    return;
                 }
+                c.ok = None;
+                c.state = "login";
             }
             // nem érhető el (hálózat, szerverhiba): hamarabb újrapróbáljuk
             _ => {
-                if let Some(c) = self.claude.as_mut() {
-                    if c.state != "ok" || c.ok.is_none() {
-                        c.state = "error";
-                    }
-                    c.next_fetch = Instant::now() + Duration::from_secs(30);
+                let c = &mut self.usage_web[i];
+                if c.state != "ok" || c.ok.is_none() {
+                    c.state = "error";
                 }
+                c.next_fetch = Instant::now() + Duration::from_secs(30);
             }
         }
         self.publish_usage();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chatgpt_usage_windows() {
+        let v: Value = serde_json::from_str(
+            r#"{"status":"ok","plan":"","usage":{"plan_type":"Plus","rate_limit":{"allowed":true,
+              "primary_window":{"used_percent":12,"limit_window_seconds":18000,"reset_after_seconds":3600,"reset_at":4102444800},
+              "secondary_window":{"used_percent":40.5,"limit_window_seconds":604800,"reset_at":4102444900}}}}"#,
+        )
+        .unwrap();
+        let p = chatgpt_web_payload(&v);
+        assert_eq!(p["status"], "ok");
+        assert_eq!(p["plan"], "plus");
+        assert_eq!(p["limits"][0]["key"], "five_hour");
+        assert_eq!(p["limits"][0]["pct"], 12.0);
+        assert_eq!(p["limits"][0]["resetsAt"], 4_102_444_800_000u64);
+        assert_eq!(p["limits"][1]["key"], "seven_day");
+        assert_eq!(p["limits"][1]["minutes"], 10080);
+    }
+
+    #[test]
+    fn chatgpt_usage_codex_shape_and_unknown() {
+        let v: Value = serde_json::from_str(
+            r#"{"usage":{"rate_limits":{"primary":{"used_percent":5,"window_minutes":300,"resets_in_seconds":60}}},"plan":"pro"}"#,
+        )
+        .unwrap();
+        let p = chatgpt_web_payload(&v);
+        assert_eq!(p["status"], "ok");
+        assert_eq!(p["plan"], "pro");
+        assert_eq!(p["limits"][0]["key"], "five_hour");
+        let bad: Value = serde_json::from_str(r#"{"usage":{"foo":1}}"#).unwrap();
+        assert_eq!(chatgpt_web_payload(&bad)["status"], "error");
     }
 }

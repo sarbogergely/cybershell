@@ -51,6 +51,7 @@ Press `Ctrl+Alt+R` after saving.
 | `activity.autoStart` | Whether it starts counting by itself on start. |
 | `activity.sound` | Whether it plays a sound when it runs out. |
 | `claudeUsage` | Whether Claude usage is shown. |
+| `usageAccounts` | Limits of several Claude and ChatGPT accounts, each with its own sign-in: `id`, `name`, `provider` (`"claude"` or `"chatgpt"`). See [Claude usage](claude-usage.md#several-accounts-claude-and-chatgpt). |
 | `appearance` | The theme: `"dark"` (Cyberpunk 2077), `"light"` (Ghost in the Shell) `"auto"` (light by day, dark at night, by sunrise and sunset at the Weather location) or `"windows"` (follows the Windows light/dark mode, switching right away). |
 | `theme` | Colors of the dark theme: main (yellow), accent (cyan), alert (pink), background and text (`text`). |
 | `themeLight` | Colors of the light theme with the same keys (teal, steel blue, orange-red, paper-white background, dark text). |

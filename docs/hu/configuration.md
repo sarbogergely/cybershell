@@ -51,6 +51,7 @@ Mentés után nyomd meg a `Ctrl+Alt+R`-t.
 | `activity.autoStart` | Induláskor magától elkezdjen-e számolni. |
 | `activity.sound` | Szóljon-e hanggal, amikor lejár. |
 | `claudeUsage` | Látszódjon-e a Claude-használat. |
+| `usageAccounts` | Több Claude- és ChatGPT-fiók kerete, fiókonként saját belépéssel: `id`, `name`, `provider` (`"claude"` vagy `"chatgpt"`). Lásd [A Claude-használat forrása](claude-usage.md#több-fiók-claude-és-chatgpt). |
 | `appearance` | A téma: `"dark"` (Cyberpunk 2077), `"light"` (Ghost in the Shell) `"auto"` (nappal világos, éjszaka sötét, az Időjárás helyének napkeltéje és napnyugtája szerint) vagy `"windows"` (a Windows világos/sötét módját követi, váltáskor azonnal). |
 | `theme` | A sötét téma színei: fő (sárga), kiegészítő (cián), figyelmeztető (rózsaszín), háttér és szöveg (`text`). |
 | `themeLight` | A világos téma színei, ugyanezekkel a kulcsokkal (türkiz, acélkék, narancsvörös, papírfehér háttér, sötét szöveg). |

@@ -122,9 +122,12 @@ impl Hub {
                 if let Some(tx) = &self.usage_wake {
                     let _ = tx.send(());
                 }
-                self.claude_fetch();
+                self.usage_fetch_provider(crate::hub::claude::Provider::Claude);
             }
-            ("codex-refresh", _) => self.codex_send(true),
+            ("codex-refresh", _) => {
+                self.codex_send(true);
+                self.usage_fetch_provider(crate::hub::claude::Provider::ChatGpt);
+            }
             _ => return false,
         }
         true

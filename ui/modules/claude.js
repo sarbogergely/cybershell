@@ -39,7 +39,49 @@
     ctx.el.classList.toggle('lim-inline', over && !!box.querySelector('.lim'));
     ctx.fit();
   };
-  window.HUB.usageLimits = { limitsHtml, hhmm, fitLimits };
+  // több fiók (config.json usageAccounts): fiókonként a név, az előfizetés és a két keret
+  // tömören; a kijelentkezett fióknál Belépés gomb. A Codex-modul a ChatGPT-fiókokhoz használja.
+  const shortLabel = (l) => l.key === 'five_hour' ? T('lim5hShort') : l.key === 'seven_day' ? T('limWeekShort')
+    : l.minutes ? T('limitHours', { h: Math.round(l.minutes / 60) }) : esc((l.label || '').toUpperCase());
+  const accountsHtml = (accounts) => `<div class="accs">${accounts.map((a) => {
+    const plan = a.plan ? `<span class="acc-plan">${esc(String(a.plan).toUpperCase())}</span>` : '';
+    let body;
+    if (a.status === 'ok') {
+      const main = (a.limits || []).filter((l) => l.key === 'five_hour' || l.key === 'seven_day');
+      body = (main.length ? main : (a.limits || []).slice(0, 2)).map((l) => {
+        const known = typeof l.pct === 'number';
+        const pct = known ? Math.max(0, Math.min(100, Math.round(l.pct))) : 0;
+        const lvl = pct >= 85 ? 'hot' : pct >= 60 ? 'warn' : '';
+        return `
+          <div class="al ${lvl}">
+            <div class="al-head"><span>${shortLabel(l)}</span><b>${known ? `${pct}%` : '—'}</b></div>
+            <div class="lim-bar"><i style="width:${pct}%"></i></div>
+            <div class="lim-reset">${l.resetsAt ? `↻ ${rel(l.resetsAt)}` : '&nbsp;'}</div>
+          </div>`;
+      }).join('');
+    } else if (a.status === 'wait' || a.status === 'offline') {
+      body = `<div class="acc-note">${T(a.status === 'wait' ? 'accWait' : 'accOffline')}</div>`;
+    } else {
+      body = `${a.status === 'error' ? `<div class="acc-note">${T('usageError')}</div>` : ''}
+        <button class="ib login acc-btn" data-acc="${esc(a.id || '')}">${T('login')}</button>`;
+    }
+    return `<div class="acc acc-${esc(a.status || '')}"><div class="acc-name"><span>${esc(a.name || a.site || '')}</span>${plan}</div>
+      <div class="acc-lims">${body}</div></div>`;
+  }).join('')}</div>`;
+  // a fiókok dobozának kirajzolása; a Belépés gombok a megadott parancsot küldik a fiók azonosítójával
+  const renderAccounts = (ctx, box, accounts, loginCmd) => {
+    box.innerHTML = accountsHtml(accounts);
+    box.querySelectorAll('.acc-btn').forEach((b) => b.addEventListener('click', () =>
+      ctx.post({ type: 'cmd', name: loginCmd, account: b.dataset.acc })));
+    ctx.el.classList.add('multi');
+    ctx.el.classList.remove('lim-inline');
+    ctx.fit();
+  };
+  // a legfrissebb lekérés ideje a fiókok közül
+  const latest = (accounts) => Math.max(0, ...accounts.map((a) => (a.status === 'ok' && a.fetchedAt) || 0)) || Date.now();
+  // az előnézet (preview.html?accounts) több fiókot mutat
+  const demoAccounts = (() => { try { return /[?&]accounts/.test(window.top.location.search); } catch { return false; } })();
+  window.HUB.usageLimits = { limitsHtml, hhmm, fitLimits, renderAccounts, latest, demoAccounts };
 
   defineModule({
     id: 'claude',
@@ -56,9 +98,17 @@
       </div>`,
     setup(ctx) {
       let usage = null;
+      // több fiók, ha a config.json usageAccounts-ban egynél több vagy elnevezett Claude-fiók van
+      const multi = () => Array.isArray(usage?.accounts) && (usage.accounts.length > 1 || !!usage.accounts[0]?.name);
       const render = () => {
         const box = $('usage');
         if (!usage) return;
+        if (multi()) {
+          $('plan').textContent = '';
+          renderAccounts(ctx, box, usage.accounts, 'claude-login');
+          return;
+        }
+        ctx.el.classList.remove('multi');
         $('plan').textContent = (usage.plan || '').toUpperCase();
         // a claude.ai még nem válaszolt, vagy épp nem érhető el: nem kell újra belépni
         if (usage.status === 'wait' || usage.status === 'offline') {
@@ -86,7 +136,8 @@
         if (msg.type === 'usage') {
           usage = msg;
           // az adat saját időbélyege (állapotsorból érkezve ez lehet régebbi is)
-          $('usageTime').textContent = hhmm(new Date(msg.status === 'ok' && msg.fetchedAt ? msg.fetchedAt : Date.now()));
+          $('usageTime').textContent = hhmm(new Date(multi() ? latest(msg.accounts)
+            : msg.status === 'ok' && msg.fetchedAt ? msg.fetchedAt : Date.now()));
           render();
         }
       };
@@ -98,6 +149,13 @@
         tick: (d) => { if (d.getSeconds() % 30 === 0) render(); },
         demo() {
           const inH = (hrs) => new Date(Date.now() + hrs * 3600000).toISOString();
+          const acc = (id, name, plan, a, b) => ({ id, name, status: 'ok', plan, fetchedAt: Date.now(), limits: [
+            { key: 'five_hour', pct: a, resetsAt: inH(1 + a / 40) }, { key: 'seven_day', pct: b, resetsAt: inH(30 + b) }] });
+          if (demoAccounts) {
+            const accounts = [acc('adam', 'ADAM', 'max', 34, 71), acc('oce', 'OCE', 'pro', 88, 52), acc('magan', 'Magán', 'pro', 12, 64),
+              { id: 'teszt', name: 'Teszt', status: 'login', plan: '' }];
+            return message({ type: 'usage', ...accounts[0], accounts });
+          }
           message({ type: 'usage', status: 'ok', plan: 'pro', limits: [
             { key: 'five_hour', label: '5 órás', pct: 34, resetsAt: inH(2.3) },
             { key: 'seven_day', label: 'Heti', pct: 71, resetsAt: inH(76) },
@@ -107,30 +165,35 @@
     },
     strings: {
       hu: {
+        lim5hShort: '5 Ó', limWeekShort: 'HÉT', accWait: 'Kapcsolódás…', accOffline: 'Nem érhető el, újrapróbálom.',
         secClaude: '// CLAUDE', sClaude: 'Claude', refresh: 'FRISSÍT', limit5h: '5 ÓRÁS', limitWeek: 'HETI',
         soon: 'hamarosan', relDH: '{d} n {h} ó', relHM: '{h} ó {m} p', relM: '{m} p',
         usageError: 'Nem elérhető.', usageWait: 'Kapcsolódás a claude.ai-hoz…', usageOffline: 'A claude.ai most nem érhető el, hamarosan újrapróbálom.',
         usageLogin: 'Lépj be a claude.ai-ra a CyberShellben.', login: 'Belépés',
       },
       en: {
+        lim5hShort: '5H', limWeekShort: 'WEEK', accWait: 'Connecting…', accOffline: 'Unreachable, retrying.',
         secClaude: '// CLAUDE', sClaude: 'Claude', refresh: 'REFRESH', limit5h: '5-HOUR', limitWeek: 'WEEKLY',
         soon: 'soon', relDH: '{d}d {h}h', relHM: '{h}h {m}m', relM: '{m}m',
         usageError: 'Not available.', usageWait: 'Connecting to claude.ai…', usageOffline: 'claude.ai is unreachable right now, retrying soon.',
         usageLogin: 'Sign in to claude.ai in CyberShell.', login: 'Sign in',
       },
       pl: {
+        lim5hShort: '5 G', limWeekShort: 'TYDZ.', accWait: 'Łączenie…', accOffline: 'Niedostępne, ponawiam.',
         secClaude: '// CLAUDE', sClaude: 'Claude', refresh: 'ODŚWIEŻ', limit5h: '5 GODZ.', limitWeek: 'TYDZIEŃ',
         soon: 'wkrótce', relDH: '{d}d {h}h', relHM: '{h}h {m}m', relM: '{m}m',
         usageError: 'Niedostępne.', usageWait: 'Łączenie z claude.ai…', usageOffline: 'claude.ai jest teraz niedostępne, wkrótce spróbuję ponownie.',
         usageLogin: 'Zaloguj się do claude.ai w CyberShell.', login: 'Zaloguj',
       },
       de: {
+        lim5hShort: '5 STD', limWeekShort: 'WOCHE', accWait: 'Verbinde…', accOffline: 'Nicht erreichbar, neuer Versuch.',
         secClaude: '// CLAUDE', sClaude: 'Claude', refresh: 'AKTUALISIEREN', limit5h: '5 STUNDEN', limitWeek: 'WOCHE',
         soon: 'gleich', relDH: '{d} T. {h} Std.', relHM: '{h} Std. {m} Min.', relM: '{m} Min.',
         usageError: 'Nicht verfügbar.', usageWait: 'Verbindung mit claude.ai…', usageOffline: 'claude.ai ist gerade nicht erreichbar, neuer Versuch in Kürze.',
         usageLogin: 'Melde dich in CyberShell bei claude.ai an.', login: 'Anmelden',
       },
       es: {
+        lim5hShort: '5 H', limWeekShort: 'SEM.', accWait: 'Conectando…', accOffline: 'No disponible, reintentando.',
         secClaude: '// CLAUDE', sClaude: 'Claude', refresh: 'ACTUALIZAR', limit5h: '5 HORAS', limitWeek: 'SEMANAL',
         soon: 'pronto', relDH: '{d} d {h} h', relHM: '{h} h {m} min', relM: '{m} min',
         usageError: 'No disponible.', usageWait: 'Conectando con claude.ai…', usageOffline: 'claude.ai no está disponible ahora; se reintentará pronto.',

@@ -19,3 +19,28 @@ Három forrásból dolgozik, ebben a sorrendben:
 A második módszer nem hivatalosan dokumentált, ezért egy későbbi változás után előfordulhat, hogy nem működik.
 
 A CyberShell a bejelentkezést csak olvassa, nem frissíti, és a tokent sehova nem írja ki. Ha a panelen az áll, hogy még nincs adat, indíts el egy terminálban egy Claude Code-munkamenetet (`claude`), és küldj egy üzenetet: az első válasz után a panel 30 másodpercen belül frissül. Ha a funkcióra nincs szükséged, a `config.json`-ban állítsd a `claudeUsage` értékét `false`-ra.
+
+## Több fiók (Claude és ChatGPT)
+
+Ha több Claude-előfizetésed van, vagy a ChatGPT keretét is látni szeretnéd, sorold fel a fiókokat a `config.json` `usageAccounts` listájában:
+
+```json
+"usageAccounts": [
+  { "id": "adam",  "name": "ADAM",    "provider": "claude" },
+  { "id": "oce",   "name": "OCE",     "provider": "claude" },
+  { "id": "magan", "name": "Magán",   "provider": "claude" },
+  { "id": "gpt",   "name": "ChatGPT", "provider": "chatgpt" }
+]
+```
+
+- **`id`**: állandó azonosító (betű, szám, kötőjel). Minden fiók **saját böngészőprofilt** kap (`%LOCALAPPDATA%\CyberShell\WebView2-<provider>-<id>`), így a belépések nem keverednek. Ha később átírod az `id`-t, újra be kell lépni; a `name` szabadon változtatható. A `"default"` azonosítójú Claude-fiók a korábbi, közös profilt használja (így egy már meglévő belépés megmarad).
+- **`name`**: ez látszik a panelen.
+- **`provider`**: `"claude"` (claude.ai) vagy `"chatgpt"` (chatgpt.com).
+
+A Claude-fiókok a **// CLAUDE** szekcióban, egymás alatt (vízszintes panelen egymás mellett) jelennek meg, mindegyik a saját 5 órás és heti keretével és az előfizetésével. A ChatGPT-fiókok a **// CODEX** szekcióban látszanak (ehhez kapcsold be a Codex modult a Panelek fülön); ha van ilyen fiók, a Codex-naplóból olvasott adat helyett ez jelenik meg. Kijelentkezett fióknál a sorában **Belépés** gomb van: az a fiók saját belépőablakát nyitja meg.
+
+A ChatGPT kerete ugyanaz, amit a Codex mutat (5 órás és heti ablak); a CyberShell a chatgpt.com munkamenetével kérdezi le, a token az oldalon belül marad. Ez is nem hivatalos lekérdezés, egy chatgpt.com-változás után előfordulhat, hogy nem működik.
+
+A Claude Code állapotsorából és bejelentkezéséből érkező adat (2. és 3. pont fent) csak akkor számít, ha egyetlen Claude-fiók van, mert nem tudni, melyik fiókhoz tartozik.
+
+Minden fiók egy külön, rejtett böngészőfolyamatot futtat (fiókonként nagyjából 100 MB memória). A lista változása újraindítás után lép életbe (`Ctrl+Alt+Q`, majd újra a `CyberShell.exe`).

@@ -19,3 +19,27 @@ It uses three sources, in this order:
 The second method is not officially documented, so it may stop working after a later change.
 
 CyberShell only reads the sign-in, never refreshes it, and never writes the token anywhere. If the panel says there is no data yet, start a Claude Code session in a terminal (`claude`) and send a message: the panel updates within 30 seconds after the first reply. If you do not need this feature, set `claudeUsage` to `false` in `config.json`.
+
+## Several accounts (Claude and ChatGPT)
+
+If you have more than one Claude subscription, or also want to see your ChatGPT limits, list the accounts in `usageAccounts` in `config.json`:
+
+```json
+"usageAccounts": [
+  { "id": "work",     "name": "Work",     "provider": "claude" },
+  { "id": "personal", "name": "Personal", "provider": "claude" },
+  { "id": "gpt",      "name": "ChatGPT",  "provider": "chatgpt" }
+]
+```
+
+- **`id`**: a permanent identifier (letters, digits, hyphen). Every account gets **its own browser profile** (`%LOCALAPPDATA%\CyberShell\WebView2-<provider>-<id>`), so the sign-ins never mix. If you change the `id` later you have to sign in again; `name` can be changed freely. A Claude account with the id `"default"` uses the earlier shared profile (so an existing sign-in is kept).
+- **`name`**: what the panel shows.
+- **`provider`**: `"claude"` (claude.ai) or `"chatgpt"` (chatgpt.com).
+
+Claude accounts appear in the **// CLAUDE** section, one below the other (side by side on a horizontal panel), each with its own 5-hour and weekly limit and plan. ChatGPT accounts appear in the **// CODEX** section (turn the Codex module on in the Panels tab); when there is one, it is shown instead of the data read from the Codex logs. A signed-out account shows a **Sign in** button in its row, which opens that account's own sign-in window.
+
+The ChatGPT limit is the same one Codex shows (5-hour and weekly window); CyberShell queries it with the chatgpt.com session, and the token stays inside the page. This query is not official either and may stop working after a chatgpt.com change.
+
+The data from the Claude Code status line and sign-in (methods 2 and 3 above) is only used when there is a single Claude account, because it is unknown which account it belongs to.
+
+Every account runs a separate hidden browser process (about 100 MB of memory each). Changes to the list take effect after a restart (`Ctrl+Alt+Q`, then start `CyberShell.exe` again).
