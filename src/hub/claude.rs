@@ -106,7 +106,7 @@ pub(crate) const CLAUDE_FETCH_JS: &str = r#"(async () => {
     if (!org) return send({ status: 'error', message: `Nincs ilyen szervezet: ${hint}`, orgs: list });
     const u = await fetch(`/api/organizations/${org.uuid}/usage`, { credentials: 'include', headers: { accept: 'application/json' } });
     if (!u.ok) return send({ status: 'error', code: u.status, orgs: list });
-    send({ status: 'ok', usage: await u.json(), caps: caps(org), org: String(org.name || ''), orgs: list });
+    send({ status: 'ok', usage: await u.json(), caps: caps(org), org: String(org.name || ''), orgUuid: String(org.uuid || ''), orgs: list });
   } catch (e) {
     send({ status: 'error', message: String(e).slice(0, 120) });
   }
@@ -161,6 +161,14 @@ pub(crate) struct UsageWeb {
     pub(crate) state: &'static str,
     /// A szervezetek listája, amit legutóbb a naplóba írtunk (csak változáskor írjuk újra).
     pub(crate) orgs_logged: String,
+    /// A panel „Megnyit” linkjével megnyitott, böngészésre használt ablak (nem belépés): ilyenkor
+    /// a lekérdezés nem rejti el és nem navigálja el az ablakot.
+    pub(crate) browsing: bool,
+    /// A választott Claude-szervezet azonosítója (a legutóbbi lekérésből): megnyitáskor ebben
+    /// a szervezetben nyílik meg a claude.ai.
+    pub(crate) org_uuid: String,
+    /// A belépőablak címe (megnyitáskor a fiók neve kerül a helyére).
+    pub(crate) login_title: String,
 }
 
 impl UsageWeb {
@@ -197,7 +205,7 @@ pub(crate) fn make_usage_window(
     // a több fiók ablaka kicsit eltolva nyílik, hogy látszódjon, melyik melyik
     let shift = (idx as i32 % 6) * 28;
     let window = WindowBuilder::new()
-        .with_title(title)
+        .with_title(title.clone())
         // a tálcán az exe saját ikonja látszódjon (assets/cybershell.rc, 1-es azonosító)
         .with_window_icon({
             use tao::platform::windows::IconExtWindows;
@@ -239,6 +247,9 @@ pub(crate) fn make_usage_window(
             revived: false,
             state: "pending",
             orgs_logged: String::new(),
+            browsing: false,
+            org_uuid: String::new(),
+            login_title: title,
         })
     })
 }
@@ -429,7 +440,8 @@ impl Hub {
     pub(crate) fn usage_fetch(&mut self, i: usize) {
         if let Some(c) = self.usage_web.get_mut(i) {
             c.next_fetch = Instant::now() + Duration::from_secs(5 * 60);
-            if c.state == "error" {
+            // böngészés közben az ablak oldalát nem cseréljük le
+            if c.state == "error" && !c.browsing {
                 // ha az oldal sem töltődött be (nem volt hálózat), előbb azt töltjük újra;
                 // a betöltés végén magától lekérdez
                 let _ = c.webview.load_url(c.provider.idle_url());
@@ -442,7 +454,8 @@ impl Hub {
     /// Egy szolgáltató összes (épp nem belépés alatt álló) fiókjának lekérdezése.
     pub(crate) fn usage_fetch_provider(&mut self, p: Provider) {
         for i in 0..self.usage_web.len() {
-            if self.usage_web[i].provider == p && !self.usage_web[i].visible {
+            let c = &self.usage_web[i];
+            if c.provider == p && (!c.visible || c.browsing) {
                 self.usage_fetch(i);
             }
         }
@@ -463,9 +476,46 @@ impl Hub {
         }
     }
 
+    /// A panel „Megnyit” linkje: a fiók oldala (claude.ai a választott szervezetben, illetve
+    /// chatgpt.com) egy rendes, átméretezhető ablakban, a fiók saját belépésével. Ha a fiók
+    /// nincs belépve, a belépőablak nyílik meg.
+    pub(crate) fn usage_open(&mut self, p: Provider, id: Option<&str>) {
+        let Some(i) = self.usage_web.iter().position(|c| c.provider == p && id.is_none_or(|id| c.account.safe_id() == id)) else {
+            return;
+        };
+        let c = &mut self.usage_web[i];
+        if c.state == "login" {
+            return self.usage_show(i);
+        }
+        let label = c.label();
+        if !c.browsing {
+            log(format!("{label} megnyitva"));
+            c.window.set_title(&format!("CyberShell – {label}"));
+            c.window.set_inner_size(tao::dpi::LogicalSize::new(1200.0, 860.0));
+            // a választott szervezet: a claude.ai a `lastActiveOrg` süti szerint nyit; a süti az
+            // üresjárati oldalon (ugyanazon a webhelyen) állítható be, utána jön a teljes alkalmazás
+            let uuid: String = c.org_uuid.chars().filter(|ch| ch.is_ascii_hexdigit() || *ch == '-').collect();
+            let on_site = c.webview.url().is_ok_and(|u| u.starts_with(&format!("{}/", c.provider.origin())));
+            if c.provider == Provider::Claude && !uuid.is_empty() && on_site {
+                let _ = c.webview.evaluate_script(&format!(
+                    "document.cookie = 'lastActiveOrg={uuid}; path=/; secure; samesite=lax; max-age=31536000'; location.href = '{}';",
+                    c.provider.app_url()
+                ));
+            } else {
+                let _ = c.webview.load_url(c.provider.app_url());
+            }
+        }
+        c.browsing = true;
+        c.visible = true;
+        c.window.set_visible(true);
+        c.window.set_focus();
+    }
+
     pub(crate) fn usage_show(&mut self, i: usize) {
         if let Some(c) = self.usage_web.get_mut(i) {
             log(format!("{} belépőablak megnyitva", c.label()));
+            c.browsing = false;
+            c.window.set_title(&c.login_title);
             let _ = c.webview.load_url(c.provider.login_url());
             c.window.set_visible(true);
             c.window.set_focus();
@@ -477,6 +527,7 @@ impl Hub {
         if let Some(c) = self.usage_web.get_mut(i) {
             c.window.set_visible(false);
             c.visible = false;
+            c.browsing = false;
             // a nehéz webalkalmazás helyett egy üres oldalon várakozunk
             let _ = c.webview.load_url(c.provider.idle_url());
         }
@@ -486,7 +537,8 @@ impl Hub {
     /// A teljes alkalmazás betöltése után (munkamenet megújítása) hagyunk időt az oldalnak.
     pub(crate) fn on_usage_loaded(&mut self, i: usize, url: &str) {
         let Some(c) = self.usage_web.get_mut(i) else { return };
-        if !url.starts_with(&format!("{}/", c.provider.origin())) {
+        // böngészés közben nem kérdezünk le minden oldalváltáskor (az időzített lekérés elég)
+        if c.browsing || !url.starts_with(&format!("{}/", c.provider.origin())) {
             return;
         }
         if !c.visible && c.revived && !url.starts_with(c.provider.idle_url()) {
@@ -540,6 +592,9 @@ impl Hub {
                     log(format!("ismeretlen válasz ({label}), kulcsok: {keys:?}"));
                 }
                 let c = &mut self.usage_web[i];
+                if let Some(u) = v["orgUuid"].as_str() {
+                    c.org_uuid = u.to_string();
+                }
                 if entry["status"] == "ok" {
                     c.state = "ok";
                     c.ok = Some((Instant::now(), entry));
@@ -549,7 +604,7 @@ impl Hub {
                         log(format!("{label}: belépés megjegyezve ({n} süti)"));
                     }
                 }
-                let (visible, revived) = (c.visible, c.revived);
+                let (visible, revived) = (c.visible && !c.browsing, c.revived);
                 if visible {
                     self.usage_hide(i);
                 } else if revived {

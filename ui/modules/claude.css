@@ -119,3 +119,12 @@
 .right.horiz .multi .al-head b { grid-area: 1 / 3; text-align: right; line-height: 1; }
 .right.horiz .multi .al .lim-reset { display: none; }
 .right.horiz .multi .acc-lims .ib.acc-btn { align-self: start; }
+
+/* a fiók oldalának megnyitása: kis, aláhúzott link a fiók alatt */
+.acc-open {
+  align-self: flex-start; margin-top: 1px; padding: 0;
+  font: 400 9px/1.2 var(--f-mono); letter-spacing: .08em; color: var(--c-alt);
+  text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
+}
+.acc-open:hover { color: var(--c-main); }
+.right.horiz .multi .acc-open { margin-top: 0; font-size: 8.5px; }

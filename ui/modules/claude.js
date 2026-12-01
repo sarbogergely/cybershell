@@ -44,6 +44,8 @@
   const shortLabel = (l) => l.key === 'five_hour' ? T('lim5hShort') : l.key === 'seven_day' ? T('limWeekShort')
     : l.minutes ? T('limitHours', { h: Math.round(l.minutes / 60) }) : esc((l.label || '').toUpperCase());
   const accountsHtml = (accounts) => `<div class="accs">${accounts.map((a) => {
+    // a fiók oldalának megnyitása (a fiók saját belépésével); belépés közben nincs értelme
+    const open = a.status === 'login' ? '' : `<button class="acc-open" data-acc="${esc(a.id || '')}" title="${esc(T('openTip', { site: a.site || '' }))}">${T('openLink')}</button>`;
     const plan = a.plan ? `<span class="acc-plan">${esc(String(a.plan).toUpperCase())}</span>` : '';
     let body;
     if (a.status === 'ok') {
@@ -66,13 +68,16 @@
         <button class="ib login acc-btn" data-acc="${esc(a.id || '')}">${T('login')}</button>`;
     }
     return `<div class="acc acc-${esc(a.status || '')}"><div class="acc-name"><span>${esc(a.name || a.site || '')}</span>${plan}</div>
-      <div class="acc-lims">${body}</div></div>`;
+      <div class="acc-lims">${body}</div>${open}</div>`;
   }).join('')}</div>`;
   // a fiókok dobozának kirajzolása; a Belépés gombok a megadott parancsot küldik a fiók azonosítójával
   const renderAccounts = (ctx, box, accounts, loginCmd) => {
     box.innerHTML = accountsHtml(accounts);
     box.querySelectorAll('.acc-btn').forEach((b) => b.addEventListener('click', () =>
       ctx.post({ type: 'cmd', name: loginCmd, account: b.dataset.acc })));
+    const provider = loginCmd === 'chatgpt-login' ? 'chatgpt' : 'claude';
+    box.querySelectorAll('.acc-open').forEach((b) => b.addEventListener('click', () =>
+      ctx.demo ? ctx.toast(`Demo: ${b.dataset.acc}`) : ctx.post({ type: 'cmd', name: 'usage-open', provider, account: b.dataset.acc })));
     ctx.el.classList.add('multi');
     ctx.el.classList.remove('lim-inline');
     ctx.fit();
@@ -165,6 +170,7 @@
     },
     strings: {
       hu: {
+        openLink: 'MEGNYIT ↗', openTip: 'A {site} megnyitása ebben a fiókban',
         lim5hShort: '5 Ó', limWeekShort: 'HÉT', accWait: 'Kapcsolódás…', accOffline: 'Nem érhető el, újrapróbálom.',
         secClaude: '// CLAUDE', sClaude: 'Claude', refresh: 'FRISSÍT', limit5h: '5 ÓRÁS', limitWeek: 'HETI',
         soon: 'hamarosan', relDH: '{d} n {h} ó', relHM: '{h} ó {m} p', relM: '{m} p',
@@ -172,6 +178,7 @@
         usageLogin: 'Lépj be a claude.ai-ra a CyberShellben.', login: 'Belépés',
       },
       en: {
+        openLink: 'OPEN ↗', openTip: 'Open {site} in this account',
         lim5hShort: '5H', limWeekShort: 'WEEK', accWait: 'Connecting…', accOffline: 'Unreachable, retrying.',
         secClaude: '// CLAUDE', sClaude: 'Claude', refresh: 'REFRESH', limit5h: '5-HOUR', limitWeek: 'WEEKLY',
         soon: 'soon', relDH: '{d}d {h}h', relHM: '{h}h {m}m', relM: '{m}m',
@@ -179,6 +186,7 @@
         usageLogin: 'Sign in to claude.ai in CyberShell.', login: 'Sign in',
       },
       pl: {
+        openLink: 'OTWÓRZ ↗', openTip: 'Otwórz {site} na tym koncie',
         lim5hShort: '5 G', limWeekShort: 'TYDZ.', accWait: 'Łączenie…', accOffline: 'Niedostępne, ponawiam.',
         secClaude: '// CLAUDE', sClaude: 'Claude', refresh: 'ODŚWIEŻ', limit5h: '5 GODZ.', limitWeek: 'TYDZIEŃ',
         soon: 'wkrótce', relDH: '{d}d {h}h', relHM: '{h}h {m}m', relM: '{m}m',
@@ -186,6 +194,7 @@
         usageLogin: 'Zaloguj się do claude.ai w CyberShell.', login: 'Zaloguj',
       },
       de: {
+        openLink: 'ÖFFNEN ↗', openTip: '{site} in diesem Konto öffnen',
         lim5hShort: '5 STD', limWeekShort: 'WOCHE', accWait: 'Verbinde…', accOffline: 'Nicht erreichbar, neuer Versuch.',
         secClaude: '// CLAUDE', sClaude: 'Claude', refresh: 'AKTUALISIEREN', limit5h: '5 STUNDEN', limitWeek: 'WOCHE',
         soon: 'gleich', relDH: '{d} T. {h} Std.', relHM: '{h} Std. {m} Min.', relM: '{m} Min.',
@@ -193,6 +202,7 @@
         usageLogin: 'Melde dich in CyberShell bei claude.ai an.', login: 'Anmelden',
       },
       es: {
+        openLink: 'ABRIR ↗', openTip: 'Abrir {site} en esta cuenta',
         lim5hShort: '5 H', limWeekShort: 'SEM.', accWait: 'Conectando…', accOffline: 'No disponible, reintentando.',
         secClaude: '// CLAUDE', sClaude: 'Claude', refresh: 'ACTUALIZAR', limit5h: '5 HORAS', limitWeek: 'SEMANAL',
         soon: 'pronto', relDH: '{d} d {h} h', relHM: '{h} h {m} min', relM: '{m} min',

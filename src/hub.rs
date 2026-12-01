@@ -863,6 +863,8 @@ impl Hub {
                 "autostart" => self.set_autostart(msg["on"].as_bool().unwrap_or(false)),
                 "claude-login" => self.usage_login(Provider::Claude, msg["account"].as_str()),
                 "chatgpt-login" => self.usage_login(Provider::ChatGpt, msg["account"].as_str()),
+                // a panel „Megnyit” linkje: a fiók oldala a saját belépésével
+                "usage-open" => self.usage_open(Provider::from_name(msg["provider"].as_str().unwrap_or("")), msg["account"].as_str()),
                 // a MENÜ gomb nyitja és zárja a beállításokat (záráskor a felület animál)
                 "settings" => {
                     if self.settings_visible() {
@@ -1056,7 +1058,7 @@ impl Hub {
         // a claude.ai használati adatok ötpercenkénti frissítése (belépés közben nem)
         for i in 0..self.usage_web.len() {
             let c = &self.usage_web[i];
-            if !c.visible && Instant::now() >= c.next_fetch {
+            if (!c.visible || c.browsing) && Instant::now() >= c.next_fetch {
                 self.usage_fetch(i);
             }
         }
