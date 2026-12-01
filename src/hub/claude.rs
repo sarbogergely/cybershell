@@ -64,16 +64,19 @@ impl Provider {
         }
     }
 
-    fn fetch_js(self) -> &'static str {
+    /// A lekérdező szkript; Claude-nál a választott szervezettel (lásd `UsageAccount::org`).
+    fn fetch_js(self, org: &str) -> String {
         match self {
-            Provider::Claude => CLAUDE_FETCH_JS,
-            Provider::ChatGpt => CHATGPT_FETCH_JS,
+            Provider::Claude => CLAUDE_FETCH_JS.replace("__ORG__", &serde_json::to_string(org.trim()).unwrap_or_else(|_| "\"\"".into())),
+            Provider::ChatGpt => CHATGPT_FETCH_JS.to_string(),
         }
     }
 }
 
 /// A claude.ai oldalon futó lekérdezés: a bejelentkezett fiók szervezete, majd annak
 /// használati adatai. Ugyanazt az adatot kéri le, amit a claude.ai beállításai is mutatnak.
+/// A szervezet: a `__ORG__` helyére kerülő választás ("personal", "team", név vagy azonosító),
+/// üresen a saját előfizetés. A szervezetek nevét és képességeit visszaküldi (a naplóba).
 pub(crate) const CLAUDE_FETCH_JS: &str = r#"(async () => {
   const post = window.ipc ? (s) => window.ipc.postMessage(s) : (s) => window.chrome.webview.postMessage(s);
   const send = (m) => post(JSON.stringify(Object.assign({ type: 'claude-web' }, m)));
@@ -85,11 +88,25 @@ pub(crate) const CLAUDE_FETCH_JS: &str = r#"(async () => {
     const orgs = await r.json();
     if (!Array.isArray(orgs) || !orgs.length) return send({ status: 'login', code: 0 });
     const caps = (o) => o.capabilities || [];
-    const org = orgs.find((o) => caps(o).some((c) => /claude_(pro|max)/.test(c)))
-      || orgs.find((o) => caps(o).includes('chat')) || orgs[0];
+    const list = orgs.map((o) => ({ name: String(o.name || ''), caps: caps(o) }));
+    const personal = (o) => caps(o).some((c) => /claude_(pro|max|ultra)/.test(c));
+    const team = (o) => caps(o).some((c) => /team|enterprise|raven/.test(c));
+    const hint = String(__ORG__).trim().toLowerCase();
+    let org;
+    if (!hint) {
+      org = orgs.find(personal) || orgs.find((o) => caps(o).includes('chat')) || orgs[0];
+    } else if (/^(personal|private|own|magan|magán|sajat|saját|egyeni|egyéni)$/.test(hint)) {
+      org = orgs.find(personal);
+    } else if (/^(team|csapat|ceges|céges|work|business|enterprise)$/.test(hint)) {
+      org = orgs.find(team) || orgs.find((o) => !personal(o) && caps(o).includes('chat'));
+    } else {
+      org = orgs.find((o) => String(o.uuid).toLowerCase() === hint)
+        || orgs.find((o) => String(o.name || '').toLowerCase().includes(hint));
+    }
+    if (!org) return send({ status: 'error', message: `Nincs ilyen szervezet: ${hint}`, orgs: list });
     const u = await fetch(`/api/organizations/${org.uuid}/usage`, { credentials: 'include', headers: { accept: 'application/json' } });
-    if (!u.ok) return send({ status: 'error', code: u.status });
-    send({ status: 'ok', usage: await u.json(), caps: caps(org) });
+    if (!u.ok) return send({ status: 'error', code: u.status, orgs: list });
+    send({ status: 'ok', usage: await u.json(), caps: caps(org), org: String(org.name || ''), orgs: list });
   } catch (e) {
     send({ status: 'error', message: String(e).slice(0, 120) });
   }
@@ -142,6 +159,8 @@ pub(crate) struct UsageWeb {
     /// (valóban nincs belépve) vagy "error" (nem érhető el, pl. induláskor még nincs hálózat).
     /// Belépést csak "login" esetén kérünk.
     pub(crate) state: &'static str,
+    /// A szervezetek listája, amit legutóbb a naplóba írtunk (csak változáskor írjuk újra).
+    pub(crate) orgs_logged: String,
 }
 
 impl UsageWeb {
@@ -219,6 +238,7 @@ pub(crate) fn make_usage_window(
             persisted: false,
             revived: false,
             state: "pending",
+            orgs_logged: String::new(),
         })
     })
 }
@@ -250,10 +270,16 @@ pub(crate) fn claude_web_payload(v: &Value) -> Value {
     let u = &v["usage"];
     let caps: Vec<String> =
         v["caps"].as_array().map(|a| a.iter().filter_map(|c| c.as_str().map(str::to_lowercase)).collect()).unwrap_or_default();
-    let plan = if caps.iter().any(|c| c.contains("claude_max")) {
+    let plan = if caps.iter().any(|c| c.contains("claude_ultra")) {
+        "ultra"
+    } else if caps.iter().any(|c| c.contains("claude_max")) {
         "max"
     } else if caps.iter().any(|c| c.contains("claude_pro")) {
         "pro"
+    } else if caps.iter().any(|c| c.contains("enterprise")) {
+        "enterprise"
+    } else if caps.iter().any(|c| c.contains("team") || c.contains("raven")) {
+        "team"
     } else {
         ""
     };
@@ -408,7 +434,7 @@ impl Hub {
                 // a betöltés végén magától lekérdez
                 let _ = c.webview.load_url(c.provider.idle_url());
             } else {
-                let _ = c.webview.evaluate_script(c.provider.fetch_js());
+                let _ = c.webview.evaluate_script(&c.provider.fetch_js(&c.account.org));
             }
         }
     }
@@ -488,10 +514,19 @@ impl Hub {
             return;
         }
         log(format!(
-            "AI-használat ({label}): {status} {}{}",
+            "AI-használat ({label}): {status} {}{}{}",
             v["code"].as_i64().map(|c| format!("HTTP {c} ")).unwrap_or_default(),
-            v["message"].as_str().unwrap_or("")
+            v["message"].as_str().unwrap_or(""),
+            v["org"].as_str().map(|o| format!("szervezet: {o}")).unwrap_or_default()
         ));
+        // a belépéssel elérhető szervezetek (név és képességek, nem titok): segít a config.json
+        // `org` értékének megválasztásában; csak változáskor írjuk ki
+        if let Some(orgs) = v.get("orgs").filter(|o| o.is_array()).map(Value::to_string)
+            && self.usage_web[i].orgs_logged != orgs
+        {
+            log(format!("{label}: elérhető szervezetek: {orgs}"));
+            self.usage_web[i].orgs_logged = orgs;
+        }
         match status {
             "ok" => {
                 let provider = self.usage_web[i].provider;

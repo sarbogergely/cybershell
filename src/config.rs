@@ -564,6 +564,12 @@ pub struct UsageAccount {
     pub name: String,
     /// "claude" (claude.ai) vagy "chatgpt" (chatgpt.com, a Codex kerete).
     pub provider: String,
+    /// Claude-fióknál: melyik szervezet kerete látszódjon, ha a belépéssel több szervezethez is
+    /// tartozol (pl. magán előfizetés és csapat). "personal" (a saját Pro/Max/Ultra előfizetés),
+    /// "team" (csapat- vagy vállalati szervezet), vagy a szervezet nevének része, illetve
+    /// azonosítója. Üresen: a saját előfizetés, ha van.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub org: String,
 }
 
 impl UsageAccount {
@@ -577,6 +583,12 @@ impl UsageAccount {
             .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' })
             .collect();
         if s.is_empty() { "fiok".into() } else { s }
+    }
+
+    /// A böngészőprofil és a szervezet együtt azonosítja a fiókot (ugyanaz a profil más
+    /// szervezettel külön fiók lehet).
+    pub fn key(&self) -> (Option<String>, String) {
+        (self.profile_dir(), self.org.trim().to_lowercase())
     }
 
     /// A böngészőprofil mappája a program adatmappáján belül, vagy `None`, ha a közös profilt
@@ -601,11 +613,11 @@ impl Config {
             .iter()
             .filter(|a| a.provider == "claude" || a.provider == "chatgpt")
             .filter(|a| a.provider != "claude" || self.claude_usage)
-            .filter(|a| seen.insert(a.profile_dir()))
+            .filter(|a| seen.insert(a.key()))
             .cloned()
             .collect();
         if self.claude_usage && !list.iter().any(|a| a.provider == "claude") {
-            list.insert(0, UsageAccount { id: "default".into(), name: String::new(), provider: "claude".into() });
+            list.insert(0, UsageAccount { id: "default".into(), provider: "claude".into(), ..Default::default() });
         }
         list
     }
@@ -891,6 +903,14 @@ mod tests {
         assert_eq!(l[0].profile_dir().as_deref(), Some("WebView2-claude-adam-c-g"));
         assert_eq!(l[2].profile_dir().as_deref(), Some("WebView2-chatgpt-gpt"));
 
+        // ugyanaz a profil más szervezettel külön fiók
+        let c: Config = serde_json::from_str(
+            r#"{ "usageAccounts": [ { "id": "g", "provider": "claude", "org": "personal" },
+            { "id": "g", "provider": "claude", "org": "Team" }, { "id": "g", "provider": "claude", "org": "team" } ] }"#,
+        )
+        .unwrap();
+        assert_eq!(c.usage_account_list().len(), 2);
+        assert!(!serde_json::to_string(&Config::default().usage_account_list()[0]).unwrap().contains("org"));
         // csak ChatGPT-fiók: elöl a névtelen Claude-fiók; kikapcsolt claudeUsage mellett nincs Claude
         let mut c: Config = serde_json::from_str(r#"{ "usageAccounts": [ { "id": "gpt", "provider": "chatgpt" } ] }"#).unwrap();
         assert_eq!(c.usage_account_list().iter().map(|a| a.provider.as_str()).collect::<Vec<_>>(), ["claude", "chatgpt"]);
