@@ -273,7 +273,15 @@ impl Hub {
 
     /// Kattintás egy háttérprogramra: ha van ablaka, előhozza (mint a programikonok), különben
     /// elindítja; az egypéldányos programok ilyenkor a meglévő ablakukat nyitják meg.
-    fn tray_open(&mut self, path: &str) {
+    /// A háttérprogram indítási címe: a Store-appé a csomagján át (a WindowsApps mappából
+    /// közvetlenül nem indítható), a többié az útvonala.
+    pub(crate) fn tray_target(&self, path: &str) -> String {
+        apps::app_for_path(&self.start_apps, path)
+            .filter(|a| a.target.is_empty())
+            .map_or_else(|| path.to_string(), |a| format!(r"shell:AppsFolder\{}", a.id))
+    }
+
+    pub(crate) fn tray_open(&mut self, path: &str) {
         if path.is_empty() || !tray::list().iter().any(|a| a.path.eq_ignore_ascii_case(path)) {
             return;
         }
@@ -284,10 +292,7 @@ impl Hub {
             return;
         }
         self.settings_dismiss();
-        // Store-appot a csomagján át (a WindowsApps mappából közvetlenül nem indítható)
-        let target = apps::app_for_path(&self.start_apps, path)
-            .filter(|a| a.target.is_empty())
-            .map_or_else(|| path.to_string(), |a| format!(r"shell:AppsFolder\{}", a.id));
+        let target = self.tray_target(path);
         if !wintrack::shell_open(&target, "", "", false) {
             log(format!("háttérprogram nem nyílt meg: {target}"));
             let t = self.tr(

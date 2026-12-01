@@ -903,6 +903,8 @@ impl Hub {
                 }
             }
             "app-menu" => self.app_menu(idx, &msg),
+            // a Háttérben modul ikonjának jobb gombos menüje
+            "tray-menu" => self.tray_menu(idx, &msg),
             "launch-extra" => {
                 self.launch_extra(&msg);
             }

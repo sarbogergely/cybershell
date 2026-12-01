@@ -1,6 +1,7 @@
 // Háttérprogramok: az értesítési terület (a Windows tálcáján a dátum melletti ikonsor) most
 // futó programjai. Álló panelen 3 oszlopban, legfeljebb 9 ikon, a többi a „Továbbiak” alatt;
-// fekvő panelen 2 sorban, mind. Kattintásra a program ablaka jön elő (ha nincs, elindul).
+// fekvő panelen 2 sorban, mind. Kattintásra a program ablaka jön elő (ha nincs, elindul);
+// jobb gombra kis menü: Megnyitás, Fájl helye, Újraindítás, Kilépés a programból.
 // A listát a program küldi (src/tray.rs, src/hub/panel.rs: send_tray), csak változáskor.
 (() => {
   const { defineModule, $, T, esc } = window.HUB;
@@ -52,6 +53,24 @@
         if (!app) return;
         if (ctx.demo) return ctx.toast(`Demo: ${app.name}`);
         ctx.post({ type: 'cmd', name: 'tray', path: app.path });
+      });
+      // jobb gomb: kis menü (Megnyitás, Fájl helye, Újraindítás, Kilépés) az ikon mellett; ha az
+      // egér elhagyja az ikonokat (és nem a menüre megy), a menü bezárul
+      let menuOpen = false;
+      grid.addEventListener('mouseleave', () => {
+        if (!menuOpen || ctx.demo) return;
+        menuOpen = false;
+        ctx.post({ type: 'peek-leave' });
+      });
+      grid.addEventListener('contextmenu', (e) => {
+        const b = e.target.closest('.tr');
+        const app = b && apps[Number(b.dataset.i)];
+        if (!app) return;
+        e.preventDefault();
+        if (ctx.demo) return ctx.toast(`Demo: ${app.name} – menü`);
+        const r = b.getBoundingClientRect();
+        menuOpen = true;
+        ctx.post({ type: 'tray-menu', path: app.path, x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) });
       });
       more.addEventListener('click', () => {
         expanded = !expanded;

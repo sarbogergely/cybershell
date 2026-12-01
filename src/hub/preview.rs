@@ -337,6 +337,87 @@ impl Hub {
         self.peek_eval(&payload);
     }
 
+    /// Jobb kattintás a Háttérben modul egy ikonján: kis menü (Megnyitás, Fájl helye,
+    /// Újraindítás, Kilépés) az ablakelőnézet helyén, az ikon mellett.
+    pub(crate) fn tray_menu(&mut self, idx: usize, msg: &serde_json::Value) {
+        let path = msg["path"].as_str().unwrap_or("").to_string();
+        if self.peek.is_none() || path.is_empty() || !crate::tray::list().iter().any(|a| a.path.eq_ignore_ascii_case(&path)) {
+            log(format!("háttérprogram menü: nem nyitható meg ({path})"));
+            return;
+        }
+        log(format!("háttérprogram menü: {path}"));
+        let Some((bar_rect, bar_edge, bar_scale)) = self.bars.get(idx).map(|b| (b.rect, b.edge, b.scale)) else { return };
+        let items = vec![
+            json!({ "cmd": "tray-open", "icon": "maximize", "label": self.tr("Megnyitás", "Open", "Otwórz", "Öffnen", "Abrir") }),
+            json!({ "cmd": "tray-folder", "icon": "folder", "label": self.tr("Fájl helye", "Open file location", "Otwórz lokalizację pliku", "Dateispeicherort öffnen", "Abrir ubicación del archivo") }),
+            json!({ "cmd": "tray-restart", "icon": "reload", "label": self.tr("Újraindítás", "Restart", "Uruchom ponownie", "Neu starten", "Reiniciar") }),
+            json!({ "cmd": "tray-quit", "icon": "power", "label": self.tr("Kilépés a programból", "Quit program", "Zamknij program", "Programm beenden", "Salir del programa"), "danger": true }),
+        ];
+        let name = self.program_name(&path);
+        let mem = self.memory_label(&path);
+        let n = items.len() as f64;
+        let (w_css, h_css) = (264.0, 38.0 + n * 32.0 + (n - 1.0) * 4.0 + 10.0);
+        let scale = bar_scale.max(0.5);
+        let (w, h) = ((w_css * scale).round() as i32, (h_css * scale).round() as i32);
+        let work = appbar::work_area_of(bar_rect);
+        let along = if is_vertical(bar_edge) { msg["y"].as_f64().unwrap_or(0.0) } else { msg["x"].as_f64().unwrap_or(0.0) };
+        let (left, top) = popup_pos(bar_rect, bar_edge, w, h, (along * scale).round() as i32, work);
+
+        let Some(pk) = self.peek.as_mut() else { return };
+        for (id, _) in pk.thumbs.drain(..) {
+            peek::drop_thumb(id);
+        }
+        pk.seq += 1;
+        pk.asked_at = Some(Instant::now());
+        pk.pending.clear();
+        pk.hwnds = Vec::new();
+        // a menü célja: a háttérprogram útvonala (nincs hozzá ablak)
+        pk.target = json!({ "menu": true, "tray": path });
+        pk.hide_at = None;
+        pk.refresh_at = None;
+        let seq = pk.seq;
+        unsafe {
+            let _ = SetWindowPos(pk.hwnd, Some(HWND_TOPMOST), left, top, w, h, SWP_NOACTIVATE);
+        }
+        let payload =
+            json!({ "type": "menu", "seq": seq, "name": name, "mem": mem, "hwnd": 0, "items": items, "theme": self.theme_json() });
+        self.peek_eval(&payload);
+    }
+
+    /// A Háttérben menü választása: a program megnyitása, a fájlja az Intézőben, kilépés vagy
+    /// újraindítás (a kilépés háttérszálon: előbb szabályos bezárás, 4 mp után kényszerítve).
+    fn tray_menu_pick(&mut self, cmd: &str, path: String) {
+        if !crate::tray::list().iter().any(|a| a.path.eq_ignore_ascii_case(&path)) {
+            return;
+        }
+        match cmd {
+            "tray-open" => self.tray_open(&path),
+            "tray-folder" => {
+                log(format!("háttérprogram: fájl helye ({path})"));
+                crate::tray::reveal(&path);
+            }
+            "tray-quit" | "tray-restart" => {
+                let restart = cmd == "tray-restart";
+                let target = self.tray_target(&path);
+                log(format!("háttérprogram: {} ({path})", if restart { "újraindítás" } else { "kilépés" }));
+                std::thread::spawn(move || {
+                    let (clean, killed) = crate::tray::quit(&path);
+                    log(format!(
+                        "háttérprogram kilépett: {} (kényszerítve leállítva: {killed})",
+                        if clean { "szabályosan" } else { "nem szabályosan" }
+                    ));
+                    if restart {
+                        std::thread::sleep(Duration::from_millis(500));
+                        if !crate::tray::launch(&target) {
+                            log(format!("háttérprogram nem indult újra: {target}"));
+                        }
+                    }
+                });
+            }
+            _ => {}
+        }
+    }
+
     /// A felület kirajzolta az előnézetet: bejegyezzük a kisképeket és megjelenítjük.
     pub(crate) fn peek_ready(&mut self, seq: u64) {
         let Some(pk) = self.peek.as_mut() else { return };
@@ -475,6 +556,12 @@ impl Hub {
             }
             // az ikon menüje: Teljes képernyőre, Új ablak nyitása, Ablak bezárása
             "menu-pick" => {
+                // a Háttérben modul menüje: nincs hozzá ablak, a cél a program útvonala
+                if let Some(path) = self.peek.as_ref().and_then(|pk| pk.target["tray"].as_str().map(str::to_string)) {
+                    self.peek_hide();
+                    self.tray_menu_pick(msg["cmd"].as_str().unwrap_or(""), path);
+                    return;
+                }
                 let Some(h) = self.peek.as_ref().and_then(|pk| known(pk, hwnd)) else { return };
                 let target = self.peek.as_ref().map(|pk| pk.target.clone()).unwrap_or_default();
                 self.peek_hide();

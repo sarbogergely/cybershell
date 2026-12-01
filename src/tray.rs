@@ -8,9 +8,13 @@ use crate::{reg, wintrack};
 use std::collections::HashSet;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
+use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, WPARAM};
 use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::System::Registry::HKEY_CURRENT_USER;
+use windows::Win32::System::Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess};
 use windows::Win32::UI::Shell::{KF_FLAG_DEFAULT, SHGetKnownFolderPath};
+use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowThreadProcessId, PostMessageW, WM_CLOSE};
+use windows::core::BOOL;
 use windows::core::GUID;
 
 const ROOT: &str = r"Control Panel\NotifyIconSettings";
@@ -80,6 +84,62 @@ pub fn icon_png(id: &str) -> Option<Vec<u8>> {
 }
 
 /// A futó folyamatok programjainak útvonala kisbetűvel.
+/// A program futó folyamatainak azonosítói.
+fn pids_of(path: &str) -> Vec<u32> {
+    let lower = path.to_lowercase();
+    wintrack::process_paths().into_iter().filter(|(_, p)| *p == lower).map(|(pid, _)| pid).collect()
+}
+
+/// A program összes (rejtett) felső szintű ablakának bezárást kér, ahogy egy szabályos
+/// kilépésnél; amelyik folyamat 4 másodperc múlva is fut, azt leállítja. Lassú lehet, ezért
+/// háttérszálon hívd. Az eredmény: (szabályosan kilépett-e mind, kényszerítve leállított folyamatok).
+pub fn quit(path: &str) -> (bool, usize) {
+    let pids = pids_of(path);
+    if pids.is_empty() {
+        return (true, 0);
+    }
+    unsafe extern "system" fn close_of(hwnd: HWND, lp: LPARAM) -> BOOL {
+        let pids = unsafe { &*(lp.0 as *const Vec<u32>) };
+        let mut pid = 0u32;
+        unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+        if pids.contains(&pid) {
+            let _ = unsafe { PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+        }
+        BOOL(1)
+    }
+    unsafe {
+        let _ = EnumWindows(Some(close_of), LPARAM(&pids as *const Vec<u32> as isize));
+    }
+    for _ in 0..20 {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        if pids_of(path).is_empty() {
+            return (true, 0);
+        }
+    }
+    let mut killed = 0;
+    for pid in pids_of(path) {
+        if let Ok(h) = unsafe { OpenProcess(PROCESS_TERMINATE, false, pid) } {
+            if unsafe { TerminateProcess(h, 1) }.is_ok() {
+                killed += 1;
+            }
+            let _ = unsafe { CloseHandle(h) };
+        }
+    }
+    (false, killed)
+}
+
+/// A program (vagy a Store-app `shell:AppsFolder\…` címe) indítása az Intézőn át, a
+/// felhasználó szokásos jogaival.
+pub fn launch(target: &str) -> bool {
+    std::process::Command::new("explorer.exe").arg(target).spawn().is_ok()
+}
+
+/// A program fájlja kijelölve egy Intéző-ablakban.
+pub fn reveal(path: &str) -> bool {
+    use std::os::windows::process::CommandExt;
+    std::process::Command::new("explorer.exe").raw_arg(format!("/select,\"{path}\"")).spawn().is_ok()
+}
+
 fn running_paths() -> HashSet<String> {
     wintrack::process_paths().into_iter().map(|(_, p)| p).collect()
 }
