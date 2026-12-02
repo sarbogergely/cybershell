@@ -37,7 +37,7 @@ Mentés után nyomd meg a `Ctrl+Alt+R`-t.
 | `allMonitors` | `false` esetén a CyberShell csak az elsődleges képernyőn jelenik meg (alapból mindegyiken). |
 | `calendar.feeds` | A csatolt naptárak (név, iCal-cím, szín). A naptárban is felvehetők és törölhetők. |
 | `note` | A Notesz: `text` (a jegyzet, legfeljebb 2000 karakter), `tasks` (a teendők: `text` és `done`, legfeljebb 100), `tab` (a legutóbb választott fül: `note` vagy `tasks`). A panelen és a szerkesztőben módosul. |
-| `sections` | Az információs panel moduljainak láthatósága (`tools`, `claude`, `codex`, `activity`, `note`, `load`, `network`, `clock`, `date`, `events`, `laptop`, `peripherals`, `weather`, `currency`, `music`, `volume`, `tray`, `power`; alapból rejtett a `claude`, a `codex`, az `activity`, a `note`, a `load`, a `date`, az `events` és a `currency`; a `music` alapból csak asztali gépen látszik; a `laptop` csak akkumulátoros gépen, a `peripherals` csak laptopon, töltöttséget jelző Bluetooth-eszköznél látszik), sorrendje (`order`) és a kompakt nézetben látszó modulok listája (`compact`: `claude`, `codex`, `note`, `network`, `clock`, `date`, `events`, `weather`, `currency`). Ami a sorrendből hiányzik, az alapsorrend szerinti szomszédja mellé kerül. |
+| `sections` | Az információs panel moduljainak láthatósága (`tools`, `recent`, `claude`, `codex`, `activity`, `note`, `load`, `network`, `clock`, `date`, `events`, `laptop`, `peripherals`, `weather`, `currency`, `music`, `volume`, `tray`, `power`; alapból rejtett a `recent`, a `claude`, a `codex`, az `activity`, a `note`, a `load`, a `date`, az `events`, a `currency` és a `tray`; a `music` alapból csak asztali gépen látszik; a `laptop` csak akkumulátoros gépen, a `peripherals` asztali gépen és laptopon is csak akkor, ha van töltöttséget jelző Bluetooth-eszköz), sorrendje (`order`) és a kompakt nézetben látszó modulok listája (`compact`: `recent`, `claude`, `codex`, `note`, `network`, `clock`, `date`, `events`, `weather`, `currency`). Ami a sorrendből hiányzik, az alapsorrend szerinti szomszédja mellé kerül. |
 | `startMenu.winKey` | `true` (alapból): a `Win` billentyű a CyberShell Start menüjét, a `Win+S` a keresőjét nyitja meg. `false` esetén a Windows sajátja jön. |
 | `startMenu.pinned` | A Start menübe kitűzött programok azonosítói (a menüben jobb gombbal kitűzve kerülnek ide). |
 | `startMenu.webSearch` | A webes keresés címe, a `{q}` helyére kerül a keresett szöveg (alapból Google). |
@@ -46,7 +46,8 @@ Mentés után nyomd meg a `Ctrl+Alt+R`-t.
 | `frame.top`, `frame.bottom`, `frame.left`, `frame.right` | A vékony keretek vastagsága az adott szélen (ahol épp nincs panel). A `0` kikapcsolja. |
 | `weather.city` | A település neve az időjáráshoz (alapból Budapest; a beállításokban is megadható). |
 | `weather.latitude`, `weather.longitude` | Pontos koordináták; ha megadod, a város helyett ezt használja. |
-| `weather.unit` | A hőmérséklet mértékegysége: `c` (Celsius, alapból) vagy `f` (Fahrenheit). A szél az Időjárás normál nézetében látszik, kompakt nézetben nem (a régi `weather.wind: false` betöltéskor a kompakt nézetre vált). |
+| `weather.unit` | A hőmérséklet mértékegysége: `c` (Celsius, alapból) vagy `f` (Fahrenheit). |
+| `weather.wind` | `false` esetén az Időjárás szekció nem mutatja a szelet (alapból `true`; a beállítások Időjárás kártyáján a **Szél** kapcsoló). |
 | `weather.enabled` | Látszódjon-e az időjárás. |
 | `activity.minutes` | A visszaszámláló alapértelmezett hossza percben (alapból 20). A panelen beírt érték felülírja. |
 | `activity.autoStart` | Induláskor magától elkezdjen-e számolni. |
@@ -62,7 +63,8 @@ Mentés után nyomd meg a `Ctrl+Alt+R`-t.
 | `desktopMenu` | `true` (alapból): az asztal üres területére tett jobb kattintás a CyberShell asztali menüjét nyitja meg, a Windowséval azonos parancsokkal. `false` esetén a Windows menüjét. |
 | `desktopIconMenu` | `true` (alapból): az asztali ikonokra tett jobb kattintás a CyberShell menüjét nyitja meg, a Windowséval azonos parancsokkal. `false` esetén a Windows menüjét. |
 | `windowsSync.darkMode` | `true` esetén a Windows sötét/világos módja (alkalmazások és rendszer) a CyberShell témájával együtt vált. |
-| `windowsSync.accent` | `true` esetén a Windows kiemelőszíne a téma fő színe lesz. |
+| `windowsSync.accent` | `true` esetén a Windows kiemelőszíne a téma egyik színe lesz (lásd `windowsSync.accentColor`). |
+| `windowsSync.accentColor` | Melyik színe: `"main"` (fő), `"alt"` (kísérő) vagy `"hot"` (jelző, alapból, mert a sárga és a cián a Windows világos felületein nehezen olvasható). |
 | `windowsSync.terminal` | `true` esetén a Windows Terminal kap egy `CyberShell Dark` és `CyberShell Light` színsémát, és az alapprofil a témával együtt vált köztük. |
 | `hideTaskbar` | `false` esetén a Windows tálcája látható marad, és a keret fölötte helyezkedik el. |
 

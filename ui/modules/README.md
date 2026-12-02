@@ -72,7 +72,7 @@ vonala), `lang`, `demo`.
 | `name` | igen* | A modul neve a beállításokban (*a nem kapcsolható modulnál nem kell). |
 | `html()` | igen | A szekció tartalma a fejléc alatt (HTML-szöveg). |
 | `setup(ctx)` | nem | Az eseménykezelők bekötése; a visszaadott objektum a modul horgai (lásd lent). |
-| `strings` | nem | A modul saját szövegei nyelvenként (`hu`, `en`, `pl`). Betöltéskor a közös szótárba kerülnek. |
+| `strings` | nem | A modul saját szövegei nyelvenként (`hu`, `en`, `pl`, `de`, `es`). Betöltéskor a közös szótárba kerülnek. |
 | `hint` | nem | Súgó szövegkulcsa a beállításokban. |
 | `tip` | nem | A szekció súgója a panelen (szövegkulcs). |
 | `className` | nem | A `<section class="sec …">` további osztályai. |

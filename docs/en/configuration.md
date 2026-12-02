@@ -37,7 +37,7 @@ Press `Ctrl+Alt+R` after saving.
 | `allMonitors` | With `false` CyberShell appears only on the primary screen (on every screen by default). |
 | `calendar.feeds` | The attached calendars (name, iCal address, color). They can also be added and removed in the calendar. |
 | `note` | The Notebook: `text` (the note, up to 2000 characters), `tasks` (the to-dos: `text` and `done`, up to 100), `tab` (the last chosen tab: `note` or `tasks`). Changed on the panel and in the editor. |
-| `sections` | Visibility (`tools`, `claude`, `codex`, `activity`, `note`, `load`, `network`, `clock`, `date`, `events`, `laptop`, `peripherals`, `weather`, `currency`, `music`, `volume`, `tray`, `power`; `claude`, `codex`, `activity`, `note`, `load`, `date`, `events` and `currency` are hidden by default; `music` shows only on desktop computers by default; `laptop` only shows on battery-powered computers, `peripherals` only on laptops with a Bluetooth device that reports its battery), order (`order`) and the modules shown in compact view (`compact`: `claude`, `codex`, `note`, `network`, `clock`, `date`, `events`, `weather`, `currency`) of the info panel modules. Anything missing from the order goes next to its neighbour in the default order. |
+| `sections` | Visibility (`tools`, `recent`, `claude`, `codex`, `activity`, `note`, `load`, `network`, `clock`, `date`, `events`, `laptop`, `peripherals`, `weather`, `currency`, `music`, `volume`, `tray`, `power`; `recent`, `claude`, `codex`, `activity`, `note`, `load`, `date`, `events`, `currency` and `tray` are hidden by default; `music` shows only on desktop computers by default; `laptop` only shows on battery-powered computers, `peripherals` on desktops and laptops alike, but only when a Bluetooth device reports its battery), order (`order`) and the modules shown in compact view (`compact`: `recent`, `claude`, `codex`, `note`, `network`, `clock`, `date`, `events`, `weather`, `currency`) of the info panel modules. Anything missing from the order goes next to its neighbour in the default order. |
 | `startMenu.winKey` | `true` (the default): the `Win` key opens the CyberShell Start menu and `Win+S` its search. With `false` the Windows ones open. |
 | `startMenu.pinned` | IDs of the programs pinned to the Start menu (added by pinning with right-click in the menu). |
 | `startMenu.webSearch` | The web search address; `{q}` is replaced by the search text (Google by default). |
@@ -46,7 +46,8 @@ Press `Ctrl+Alt+R` after saving.
 | `frame.top`, `frame.bottom`, `frame.left`, `frame.right` | Thickness of the thin frames on each edge (where there is no panel). `0` turns it off. |
 | `weather.city` | The city for the weather (Budapest by default; can also be set in the settings). |
 | `weather.latitude`, `weather.longitude` | Exact coordinates; if given, they are used instead of the city. |
-| `weather.unit` | Temperature unit: `c` (Celsius, default) or `f` (Fahrenheit). The wind shows in the Weather section's normal view, not in compact view (an old `weather.wind: false` switches to compact view on loading). |
+| `weather.unit` | Temperature unit: `c` (Celsius, default) or `f` (Fahrenheit). |
+| `weather.wind` | When `false`, the Weather section hides the wind (`true` by default; the **Wind** switch on the Weather card in the settings). |
 | `weather.enabled` | Whether the weather is shown. |
 | `activity.minutes` | Default countdown length in minutes (20 by default). The value typed on the panel overrides it. |
 | `activity.autoStart` | Whether it starts counting by itself on start. |
@@ -62,7 +63,8 @@ Press `Ctrl+Alt+R` after saving.
 | `desktopMenu` | `true` (the default): right-clicking an empty spot on the desktop opens the CyberShell desktop menu, with the same commands as the Windows one. With `false` the Windows menu opens. |
 | `desktopIconMenu` | `true` (the default): right-clicking desktop icons opens the CyberShell menu, with the same commands as the Windows one. With `false` the Windows menu opens. |
 | `windowsSync.darkMode` | When `true`, the Windows dark/light mode (apps and system) switches together with the CyberShell theme. |
-| `windowsSync.accent` | When `true`, the Windows accent color becomes the theme’s main color. |
+| `windowsSync.accent` | When `true`, the Windows accent color becomes one of the theme’s colors (see `windowsSync.accentColor`). |
+| `windowsSync.accentColor` | Which one: `"main"`, `"alt"` (accent) or `"hot"` (alert, the default, because yellow and cyan are hard to read on Windows’ light surfaces). |
 | `windowsSync.terminal` | When `true`, Windows Terminal gets a `CyberShell Dark` and a `CyberShell Light` color scheme, and the default profile switches between them with the theme. |
 | `hideTaskbar` | With `false` the Windows taskbar stays visible and the frame sits above it. |
 
