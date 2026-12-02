@@ -55,6 +55,21 @@
       if (demo) return toast('Demo: start');
       post({ type: 'cmd', name: 'start', along: alongOf($('startBtn')) });
     });
+    // jobb gomb a Start gombon: a Windows Win+X menüjének parancsai a gomb mellett; ha az egér
+    // elhagyja a gombot (és nem a menüre megy), a menü bezárul
+    let startMenu = false;
+    $('startBtn').addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (demo) return toast('Demo: Start menü (Win+X)');
+      const r = $('startBtn').getBoundingClientRect();
+      startMenu = true;
+      post({ type: 'start-menu', x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) });
+    });
+    $('startBtn').addEventListener('mouseleave', () => {
+      if (!startMenu) return;
+      startMenu = false;
+      post({ type: 'peek-leave' });
+    });
     sysBtn.addEventListener('click', () => {
       if (demo) return toast('Demo: settings');
       post({ type: 'cmd', name: 'settings' });

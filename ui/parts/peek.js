@@ -42,11 +42,25 @@
     let menuHwnd = 0;
     const renderMenu = (msg) => {
       if (msg.theme) setTheme(msg.theme);
-      root.className = 'peek pk-menu';
+      root.className = `peek pk-menu${msg.compact ? ' compact' : ''}`;
       menuHwnd = msg.hwnd;
       $('pkHead').innerHTML = `<span class="pk-name">// ${esc(msg.name || '')}</span>${mem(msg)}`;
       $('pkItems').innerHTML = (msg.items || []).map((it) =>
         `<button class="pm-item${it.danger ? ' danger' : ''}" data-cmd="${esc(it.cmd)}">${svg(it.icon)}<span>${esc(it.label)}</span></button>`).join('');
+      post({ type: 'peek-ready', seq: msg.seq });
+    };
+
+    // adatlap (a gép adatai): címsorok és kulcs–érték sorok, alul egy gomb
+    const renderInfo = (msg) => {
+      if (msg.theme) setTheme(msg.theme);
+      root.className = 'peek pk-menu pk-info';
+      menuHwnd = 0;
+      $('pkHead').innerHTML = `<span class="pk-name">// ${esc(msg.name || '')}</span>`;
+      const rows = (msg.rows || []).map((r) => (r.h
+        ? `<div class="pi-h">${esc(r.h)}</div>`
+        : `<div class="pi-row" title="${esc(`${r.k}: ${r.v}`)}"><span>${esc(r.k)}</span><b>${esc(r.v)}</b></div>`)).join('');
+      const b = msg.button ? `<button class="pm-item pi-btn" data-cmd="${esc(msg.button.cmd)}">${svg('settings')}<span>${esc(msg.button.label)}</span></button>` : '';
+      $('pkItems').innerHTML = rows + b;
       post({ type: 'peek-ready', seq: msg.seq });
     };
 
@@ -91,6 +105,7 @@
     const h = (msg) => {
       if (msg.type === 'peek') render(msg);
       if (msg.type === 'menu') renderMenu(msg);
+      if (msg.type === 'info') renderInfo(msg);
       if (msg.type === 'peek-clear') { $('pkHead').innerHTML = ''; $('pkItems').innerHTML = ''; }
       if (msg.type !== 'peek-hover') { clearTimeout(hoverTimer); hoverHwnd = 0; }
     };

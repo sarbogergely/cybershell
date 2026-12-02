@@ -16,6 +16,7 @@ pub(crate) mod recent;
 pub(crate) mod settings;
 pub(crate) mod start;
 pub(crate) mod sync;
+pub(crate) mod sysmenu;
 pub(crate) mod theme;
 
 use crate::CLEANUP;
@@ -931,6 +932,10 @@ impl Hub {
             "app-menu" => self.app_menu(idx, &msg),
             // a Háttérben modul ikonjának jobb gombos menüje
             "tray-menu" => self.tray_menu(idx, &msg),
+            // a panel Start gombjának jobb gombos menüje (mint a Windows Win+X menüje)
+            "start-menu" => self.start_menu(idx, &msg),
+            // jobb kattintás a kereteken: a gép adatai
+            "sys-info" => self.sysinfo_popup(idx, &msg),
             "launch-extra" => {
                 self.launch_extra(&msg);
             }

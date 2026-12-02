@@ -399,6 +399,49 @@ impl Hub {
         self.peek_eval(&payload);
     }
 
+    /// Általános kis felugró ablak (menü vagy adatlap) az előnézet ablakában, a sáv mellett a
+    /// kattintás helyén (`msg` x/y a sávon belül). A `payload` a felületnek megy (a sorszámot és
+    /// a témát ez teszi bele), a `target` a választás céljának jelzése.
+    pub(crate) fn popup_open(
+        &mut self,
+        idx: usize,
+        msg: &serde_json::Value,
+        w_css: f64,
+        h_css: f64,
+        target: serde_json::Value,
+        mut payload: serde_json::Value,
+    ) {
+        if self.peek.is_none() {
+            return;
+        }
+        let Some((bar_rect, bar_edge, bar_scale)) = self.bars.get(idx).map(|b| (b.rect, b.edge, b.scale)) else { return };
+        let scale = bar_scale.max(0.5);
+        let work = appbar::work_area_of(bar_rect);
+        // nem lehet magasabb a munkaterületnél
+        let max_h = ((work.bottom - work.top) as f64 / scale - 8.0).max(120.0);
+        let (w, h) = ((w_css * scale).round() as i32, (h_css.min(max_h) * scale).round() as i32);
+        let along = if is_vertical(bar_edge) { msg["y"].as_f64().unwrap_or(0.0) } else { msg["x"].as_f64().unwrap_or(0.0) };
+        let (left, top) = popup_pos(bar_rect, bar_edge, w, h, (along * scale).round() as i32, work);
+        let theme = self.theme_json();
+        let Some(pk) = self.peek.as_mut() else { return };
+        for (id, _) in pk.thumbs.drain(..) {
+            peek::drop_thumb(id);
+        }
+        pk.seq += 1;
+        pk.asked_at = Some(Instant::now());
+        pk.pending.clear();
+        pk.hwnds = Vec::new();
+        pk.target = target;
+        pk.hide_at = None;
+        pk.refresh_at = None;
+        payload["seq"] = json!(pk.seq);
+        payload["theme"] = theme;
+        unsafe {
+            let _ = SetWindowPos(pk.hwnd, Some(HWND_TOPMOST), left, top, w, h, SWP_NOACTIVATE);
+        }
+        self.peek_eval(&payload);
+    }
+
     /// A Háttérben menü választása: a program megnyitása, a fájlja az Intézőben, kilépés vagy
     /// újraindítás (a kilépés háttérszálon: előbb szabályos bezárás, 4 mp után kényszerítve).
     fn tray_menu_pick(&mut self, cmd: &str, path: String) {
@@ -571,6 +614,12 @@ impl Hub {
             }
             // az ikon menüje: Teljes képernyőre, Új ablak nyitása, Ablak bezárása
             "menu-pick" => {
+                // a Start gomb menüje és a Gép adatai ablak: nincs hozzá ablak
+                if self.peek.as_ref().is_some_and(|pk| pk.target["winx"].as_bool() == Some(true)) {
+                    self.peek_hide();
+                    self.winx_pick(msg["cmd"].as_str().unwrap_or(""));
+                    return;
+                }
                 // a Háttérben modul menüje: nincs hozzá ablak, a cél a program útvonala
                 if let Some(path) = self.peek.as_ref().and_then(|pk| pk.target["tray"].as_str().map(str::to_string)) {
                     self.peek_hide();

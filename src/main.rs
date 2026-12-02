@@ -25,6 +25,7 @@ mod peek;
 mod periph;
 mod reg;
 mod sys;
+mod sysinfo;
 mod tray;
 mod usage;
 mod web;

@@ -49,7 +49,9 @@
     const plan = a.plan ? `<span class="acc-plan">${esc(String(a.plan).toUpperCase())}</span>` : '';
     let body;
     if (a.status === 'ok') {
-      const main = (a.limits || []).filter((l) => l.key === 'five_hour' || l.key === 'seven_day');
+      // sorrend: előbb a heti, alatta az 5 órás keret
+      const order = { seven_day: 0, five_hour: 1 };
+      const main = (a.limits || []).filter((l) => l.key in order).sort((x, y) => order[x.key] - order[y.key]);
       body = (main.length ? main : (a.limits || []).slice(0, 2)).map((l) => {
         const known = typeof l.pct === 'number';
         const pct = known ? Math.max(0, Math.min(100, Math.round(l.pct))) : 0;
@@ -67,8 +69,9 @@
       body = `${a.status === 'error' ? `<div class="acc-note">${T('usageError')}</div>` : ''}
         <button class="ib login acc-btn" data-acc="${esc(a.id || '')}">${T('login')}</button>`;
     }
+    // a Megnyitás a fiók neve alatt, a keretek fölött
     return `<div class="acc acc-${esc(a.status || '')}"><div class="acc-name"><span>${esc(a.name || a.site || '')}</span>${plan}</div>
-      <div class="acc-lims">${body}</div>${open}</div>`;
+      ${open}<div class="acc-lims">${body}</div></div>`;
   }).join('')}</div>`;
   // a fiókok dobozának kirajzolása; a Belépés gombok a megadott parancsot küldik a fiók azonosítójával
   const renderAccounts = (ctx, box, accounts, loginCmd) => {

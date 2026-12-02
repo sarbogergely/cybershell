@@ -78,6 +78,22 @@
 .pm-item.danger:hover { color: var(--c-bg); background: var(--c-hot); }
 .pm-item.danger:hover svg { color: var(--c-bg); }
 html[data-scheme="light"] .pm-item { clip-path: none; border-radius: 7px; }
+/* tömör menü (a Start gomb Win+X menüje): alacsonyabb sorok, kisebb rés */
+.pk-menu.compact .pk-items { gap: 2px; }
+.pk-menu.compact .pm-item { height: 30px; }
+/* adatlap: címsorok, kulcs–érték sorok, alul gomb */
+.pk-info .pk-items { gap: 0; }
+.pi-h {
+  height: 24px; display: flex; align-items: flex-end; padding: 0 2px 3px;
+  font: 600 9.5px/1 var(--f-mono); letter-spacing: .14em; color: var(--c-alt);
+}
+.pi-row {
+  height: 22px; display: flex; align-items: center; gap: 10px; padding: 0 2px;
+  font-size: 11.5px; border-bottom: 1px solid color-mix(in srgb, var(--c-text-dim) 14%, transparent);
+}
+.pi-row span { flex: none; width: 84px; color: var(--c-text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pi-row b { flex: 1; min-width: 0; font-weight: 500; color: var(--c-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pi-btn { margin-top: 8px; }
 
 /* ───────────── Összes bezárása (a fejléc jobb végén, a fejléc magasságában) ───────────── */
 .pk-tools { flex: none; display: flex; align-items: center; gap: 12px; }
