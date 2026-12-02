@@ -27,3 +27,20 @@ mappa elkülönített másolatát látja. A telepítő a fiókok nevét tartalma
 
 `install.ps1 -Quiet` és `uninstall.ps1 -Quiet`: kérdések nélkül (automatikus telepítéshez, próbához).
 A Windows SmartScreen az aláíratlan exe-re figyelmeztethet: *További információ* → *Futtatás mindenképp*.
+
+## Linuxon (NSIS)
+
+Ugyanez a telepítő Linuxon is elkészíthető: a `build-installer.sh` Windowsra fordítja a programot
+(MinGW), és NSIS-szel csomagolja, ugyanazokkal a telepítő szkriptekkel (`cybershell.nsi`):
+
+```bash
+rustup target add x86_64-pc-windows-gnu
+sudo apt install mingw-w64 nsis
+packaging/installer/build-installer.sh            # beállítások nélkül
+packaging/installer/build-installer.sh preset.json # a Windowson készült beállításokkal
+```
+
+Az eredmény: `target/CyberShell-telepito-<verzió>.exe`. A MinGW-vel fordított exe a WebView2
+betöltőjét nem építi be, ezért a csomagba és a programmappába a `WebView2Loader.dll` is bekerül.
+A `preset.json` a Windowson futtatott `build-installer.ps1` által készített fájl (a fiókok nevével):
+beállítások nélkül a telepítő a meglévő `config.json`-hoz nem nyúl, új gépen az alapbeállítással indul.

@@ -36,6 +36,9 @@ try {
 
     New-Item -ItemType Directory -Force -Path $app, $data | Out-Null
     Copy-Item (Join-Path $src 'CyberShell.exe') $exe -Force
+    # a Linuxon (MinGW-vel) fordított exe a WebView2Loader.dll-t külön fájlként igényli
+    $loader = Join-Path $src 'WebView2Loader.dll'
+    if (Test-Path $loader) { Copy-Item $loader (Join-Path $app 'WebView2Loader.dll') -Force }
     Copy-Item (Join-Path $src 'uninstall.ps1') (Join-Path $app 'uninstall.ps1') -Force
 
     # beállítások
