@@ -42,6 +42,7 @@ Nincs még `CyberShell.exe`? [Fordítsd le forrásból](docs/hu/development.md#f
 - [Claude-használat](docs/hu/claude-usage.md): honnan jönnek a korlátok
 - [Testreszabás](docs/hu/configuration.md): programok hozzáadása, `config.json`, megjelenés
 - [Fejlesztés](docs/hu/development.md): fordítás és a forráskód felépítése
+- [A fork módosításai](docs/hu/modositasok.md): miben tér el ez a fork az eredetitől
 
 ## Licenc
 
