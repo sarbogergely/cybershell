@@ -132,6 +132,15 @@
 .acc-open:hover { color: var(--c-main); }
 .right.horiz .multi .acc-open { margin-top: 0; }
 
+/* Team fióknál az 5 órás keret nullázásának időpontja a Megnyitás sorában, jobbra; ha nem fér
+   mellé (álló panelen), alatta egy külön sorban */
+.acc-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; column-gap: 4px; min-width: 0; }
+.acc-row .acc-open { flex: none; }
+.acc-reset { margin: 0 0 2px auto; font: 400 9.5px/1.2 var(--f-mono); white-space: nowrap; color: var(--c-main); }
+.acc-reset.warn { color: var(--c-alt); }
+.acc-reset.hot { color: var(--c-hot); }
+.right.horiz .multi .acc-row .acc-open { letter-spacing: .02em; }
+
 /* világos témában a halvány (átlátszó) sávok és számok erősebben, hogy a papírfehér háttéren is
    jól olvashatók legyenek (a Claude- és a Codex-modul kerete egyaránt) */
 html[data-scheme="light"] :is(.lim, .al) .lim-bar { background: color-mix(in srgb, var(--c-main) 18%, transparent); }

@@ -14,6 +14,7 @@ Ez a fájl összefoglalja, miben tér el ez a fork (`sarbogergely/cybershell`, `
 | AI-keretek | Fiókonként választható Claude-szervezet (magán vagy Team) | `170a06b` |
 | AI-keretek | **MEGNYIT ↗** link: a fiók oldala a fiók saját belépésével | `400e712` |
 | AI-keretek | Kártyasorrend: név, MEGNYIT, heti keret, 5 órás keret | `e7dcd3e` |
+| AI-keretek | Team fióknál az 5 órás keret nullázásának időpontja a MEGNYIT mellett | – |
 | Telepítés | Egyfájlos telepítő (IExpress), a beállításokkal együtt | `c8c379f` |
 | Javítás | Win+Shift+S beragadás, levágott ékezetek, világos téma kontrasztja | `544c4ca` |
 | Háttérben modul | Nagyobb ikonok | `b60aa05` |
@@ -35,6 +36,7 @@ Ez a fájl összefoglalja, miben tér el ez a fork (`sarbogergely/cybershell`, `
 - Szervezet (`org`): `personal`, `team`, a szervezet neve vagy uuid-ja. A „personal” a Max/Pro/Ultra képességű, a „team” a Team (raven) szervezet. A naplóba kerül az elérhető szervezetek listája, ebből látszik a pontos név.
 - **MEGNYIT ↗:** a fiók oldalát (claude.ai a választott szervezettel, illetve chatgpt.com) rendes, átméretezhető ablakban nyitja meg, a fiók belépésével, így ki- és bejelentkezés nélkül lehet a fiókok között váltani.
 - Kártyán a sorrend: a fiók neve és előfizetése, alatta a MEGNYIT, alatta a heti, legalul az 5 órás keret.
+- Team fióknál a MEGNYIT mellett (álló panelen alatta) az 5 órás keret nullázásának időpontja (`↻ ÓÓ:PP`, a keret színével; fölötte időzve a hátralévő idő). Vízszintes panelen és kompakt nézetben a keretek alatti hátralévő idő rejtve van, így ott is látszik, mikor nullázódik a keret (`ui/modules/claude.js`: `accountsHtml`; `ui/modules/claude.css`: `.acc-row`, `.acc-reset`).
 
 **Kód:** `src/config.rs` (`UsageAccount`, `usage_account_list`), `src/hub/claude.rs` (lekérdezés, ablakok, belépés), `src/main.rs` (fiókonkénti WebContext), `ui/modules/claude.js`, `ui/modules/codex.js`, `ui/modules/claude.css`.
 **Dokumentáció:** [Claude-használat](claude-usage.md), [Testreszabás](configuration.md) (`usageAccounts`).

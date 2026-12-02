@@ -47,6 +47,11 @@
     // a fiók oldalának megnyitása (a fiók saját belépésével); belépés közben nincs értelme
     const open = a.status === 'login' ? '' : `<button class="acc-open" data-acc="${esc(a.id || '')}" title="${esc(T('openTip', { site: a.site || '' }))}">${T('openLink')}</button>`;
     const plan = a.plan ? `<span class="acc-plan">${esc(String(a.plan).toUpperCase())}</span>` : '';
+    // Team fióknál az 5 órás keret nullázásának időpontja a Megnyitás mellett, minden nézetben
+    // (a keretek alatti hátralévő idő vízszintes panelen és kompakt nézetben nem fér ki)
+    const five = a.status === 'ok' && a.plan === 'team' ? (a.limits || []).find((l) => l.key === 'five_hour' && l.resetsAt) : null;
+    const fivePct = five && typeof five.pct === 'number' ? five.pct : 0;
+    const reset = five ? `<span class="acc-reset ${fivePct >= 85 ? 'hot' : fivePct >= 60 ? 'warn' : ''}" title="${esc(T('reset5hTip', { rel: rel(five.resetsAt) }))}">↻ ${hhmm(new Date(five.resetsAt))}</span>` : '';
     let body;
     if (a.status === 'ok') {
       // sorrend: előbb a heti, alatta az 5 órás keret
@@ -71,7 +76,7 @@
     }
     // a Megnyitás a fiók neve alatt, a keretek fölött
     return `<div class="acc acc-${esc(a.status || '')}"><div class="acc-name"><span>${esc(a.name || a.site || '')}</span>${plan}</div>
-      ${open}<div class="acc-lims">${body}</div></div>`;
+      ${open || reset ? `<div class="acc-row">${open}${reset}</div>` : ''}<div class="acc-lims">${body}</div></div>`;
   }).join('')}</div>`;
   // a fiókok dobozának kirajzolása; a Belépés gombok a megadott parancsot küldik a fiók azonosítójával
   const renderAccounts = (ctx, box, accounts, loginCmd) => {
@@ -173,6 +178,7 @@
     },
     strings: {
       hu: {
+        reset5hTip: 'Az 5 órás keret ekkor nullázódik (még {rel})',
         openLink: 'MEGNYIT ↗', openTip: 'A {site} megnyitása ebben a fiókban',
         lim5hShort: '5 Ó', limWeekShort: 'HÉT', accWait: 'Kapcsolódás…', accOffline: 'Nem érhető el, újrapróbálom.',
         secClaude: '// CLAUDE', sClaude: 'Claude', refresh: 'FRISSÍT', limit5h: '5 ÓRÁS', limitWeek: 'HETI',
@@ -181,6 +187,7 @@
         usageLogin: 'Lépj be a claude.ai-ra a CyberShellben.', login: 'Belépés',
       },
       en: {
+        reset5hTip: 'The 5-hour limit resets at this time (in {rel})',
         openLink: 'OPEN ↗', openTip: 'Open {site} in this account',
         lim5hShort: '5H', limWeekShort: 'WEEK', accWait: 'Connecting…', accOffline: 'Unreachable, retrying.',
         secClaude: '// CLAUDE', sClaude: 'Claude', refresh: 'REFRESH', limit5h: '5-HOUR', limitWeek: 'WEEKLY',
@@ -189,6 +196,7 @@
         usageLogin: 'Sign in to claude.ai in CyberShell.', login: 'Sign in',
       },
       pl: {
+        reset5hTip: 'Limit 5-godzinny zeruje się o tej godzinie (za {rel})',
         openLink: 'OTWÓRZ ↗', openTip: 'Otwórz {site} na tym koncie',
         lim5hShort: '5 G', limWeekShort: 'TYDZ.', accWait: 'Łączenie…', accOffline: 'Niedostępne, ponawiam.',
         secClaude: '// CLAUDE', sClaude: 'Claude', refresh: 'ODŚWIEŻ', limit5h: '5 GODZ.', limitWeek: 'TYDZIEŃ',
@@ -197,6 +205,7 @@
         usageLogin: 'Zaloguj się do claude.ai w CyberShell.', login: 'Zaloguj',
       },
       de: {
+        reset5hTip: 'Das 5-Stunden-Limit wird zu dieser Zeit zurückgesetzt (in {rel})',
         openLink: 'ÖFFNEN ↗', openTip: '{site} in diesem Konto öffnen',
         lim5hShort: '5 STD', limWeekShort: 'WOCHE', accWait: 'Verbinde…', accOffline: 'Nicht erreichbar, neuer Versuch.',
         secClaude: '// CLAUDE', sClaude: 'Claude', refresh: 'AKTUALISIEREN', limit5h: '5 STUNDEN', limitWeek: 'WOCHE',
@@ -205,6 +214,7 @@
         usageLogin: 'Melde dich in CyberShell bei claude.ai an.', login: 'Anmelden',
       },
       es: {
+        reset5hTip: 'El límite de 5 horas se reinicia a esta hora (en {rel})',
         openLink: 'ABRIR ↗', openTip: 'Abrir {site} en esta cuenta',
         lim5hShort: '5 H', limWeekShort: 'SEM.', accWait: 'Conectando…', accOffline: 'No disponible, reintentando.',
         secClaude: '// CLAUDE', sClaude: 'Claude', refresh: 'ACTUALIZAR', limit5h: '5 HORAS', limitWeek: 'SEMANAL',
