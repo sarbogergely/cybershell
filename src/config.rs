@@ -41,6 +41,9 @@ pub struct Config {
     pub all_monitors: bool,
     /// Látszódjon-e a programok neve az ikonjuk alatt.
     pub icon_labels: bool,
+    /// A programok a saját (Windowsból ismert, színes) ikonjukkal látszanak az Ikonok sávján;
+    /// `false` esetén a beépített, egyszínű vonalas ikonnal (a kép-ikont ez nem érinti).
+    pub native_icons: bool,
     /// Súgó szövegek: az elemek fölött időzve megjelenő magyarázatok (a HTML title-ök) mindenhol.
     pub tooltips: bool,
     pub frame: Frame,
@@ -528,6 +531,7 @@ impl Default for Config {
             info_edge_auto: false,
             all_monitors: true,
             icon_labels: true,
+            native_icons: true,
             tooltips: true,
             frame: Frame::default(),
             activity: Activity::default(),

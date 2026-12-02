@@ -191,6 +191,13 @@ pub fn app_available(app: &AppEntry) -> bool {
     unsafe { SearchPathW(None, &HSTRING::from(p.as_str()), None, Some(&mut buf), None) > 0 }
 }
 
+/// Egy csak névvel megadott program (pl. explorer.exe) teljes útvonala a keresési útvonalon.
+pub fn search_path(name: &str) -> Option<String> {
+    let mut buf = [0u16; 512];
+    let n = unsafe { SearchPathW(None, &HSTRING::from(name), None, Some(&mut buf), None) } as usize;
+    (n > 0 && n < buf.len()).then(|| String::from_utf16_lossy(&buf[..n]))
+}
+
 /// Egy exe telepített helye a Windows „App Paths” nyilvántartásából (a telepítők ide írják be,
 /// hogy a Futtatás ablak és a Start menü név szerint megtalálja).
 fn app_paths(exe: &str) -> Option<String> {

@@ -32,6 +32,7 @@ Mentés után nyomd meg a `Ctrl+Alt+R`-t.
 | `startWithWindows` | Induljon-e a CyberShell bejelentkezéskor. A fájl az irányadó: indításkor ehhez igazítja a Windows beállítását. |
 | `iconsEdge`, `infoEdge` | Az Ikonok és az információs panel helye: `"left"`, `"right"`, `"top"` vagy `"bottom"` (az Ikonok alapból `left`). Az `infoEdge` lehet `"auto"` is (ez az alapérték): laptopon (akkumulátoros gépen) `bottom`, mert oldalt a kisebb képernyőn nem fér ki minden, asztali gépen `right`. Nem lehetnek ugyanott. A régi `swapSides: true` beállítást a program magától `right`/`left`-re váltja. |
 | `iconLabels` | `false` esetén az Ikonok sávján nem látszik a programok neve (alapból `true`). |
+| `nativeIcons` | `true` (alapból): a programok a saját, Windowsból ismert színes ikonjukkal látszanak az Ikonok sávján (Store-appnál a csomag ikonja, URI-nál, pl. Steam-játéknál a Start menü azonos nevű bejegyzéséé); `false`: a beépített, egyszínű vonalas ikonnal (`icon`). A képfájlként megadott `icon` mindig érvényes. A beállítások Elrendezés kártyáján: **Windows-ikonok**. |
 | `tooltips` | Súgó szövegek: `false` esetén sehol nem jelennek meg az elemek fölött időzve felbukkanó magyarázatok (alapból `true`). |
 | `allMonitors` | `false` esetén a CyberShell csak az elsődleges képernyőn jelenik meg (alapból mindegyiken). |
 | `calendar.feeds` | A csatolt naptárak (név, iCal-cím, szín). A naptárban is felvehetők és törölhetők. |

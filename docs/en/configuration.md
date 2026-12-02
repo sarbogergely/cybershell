@@ -32,6 +32,7 @@ Press `Ctrl+Alt+R` after saving.
 | `startWithWindows` | Whether CyberShell starts at sign-in. The file is authoritative: on start the Windows setting is adjusted to it. |
 | `iconsEdge`, `infoEdge` | Position of the Icons and the info panel: `"left"`, `"right"`, `"top"` or `"bottom"` (Icons on the `left` by default). `infoEdge` also accepts `"auto"` (the default): at the `bottom` on laptops (battery-powered computers), where the side would be too short, and on the `right` on desktops. They cannot be the same. The old `swapSides: true` setting is converted to `right`/`left` automatically. |
 | `iconLabels` | With `false` the Icons bar shows no program names (`true` by default). |
+| `nativeIcons` | `true` (default): programs show their own colour icons on the Icons bar, as known from Windows (for Store apps the package icon, for URIs such as Steam games that of the Start menu entry with the same name); `false`: the built-in single-colour line icon (`icon`). An `icon` given as an image file always applies. In settings, on the Layout card: **Windows icons**. |
 | `tooltips` | Help texts: with `false` no hover explanations appear anywhere (`true` by default). |
 | `allMonitors` | With `false` CyberShell appears only on the primary screen (on every screen by default). |
 | `calendar.feeds` | The attached calendars (name, iCal address, color). They can also be added and removed in the calendar. |

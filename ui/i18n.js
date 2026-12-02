@@ -14,7 +14,7 @@ window.HUB_I18N = {
     h24: '24 órás', h12: '12 órás', am: 'de.', pm: 'du.',
     // több felületen is használt szövegek (panel, Start menü, beállítások, oldalpanel)
     search: 'Keresés', start: 'Indítás', startBtn: '// START',
-    iconLabels: 'Ikonok neve', iconLabelsHint: 'A programok neve az ikonjuk alatt', lblShow: 'Mutat', lblHide: 'Rejt',
+    iconLabels: 'Ikonok neve', iconLabelsHint: 'A programok neve az ikonjuk alatt', nativeIcons: 'Windows-ikonok', nativeIconsHint: 'A programok saját, színes ikonja, mint a Windows tálcáján (kikapcsolva: egyszínű vonalas ikonok)', lblShow: 'Mutat', lblHide: 'Rejt',
     secWeather: '// IDŐJÁRÁS', menu: '// MENÜ',
     noData: 'NINCS ADAT', unknownPlace: 'Nincs ilyen hely: {p}',
     pwSleep: 'Alvás',
@@ -157,7 +157,7 @@ window.HUB_I18N = {
     h24: '24-hour', h12: '12-hour', am: 'AM', pm: 'PM',
     // shared by several surfaces (panel, Start menu, settings, flyout)
     search: 'Search', start: 'Start', startBtn: '// START',
-    iconLabels: 'Icon names', iconLabelsHint: 'Program names under their icons', lblShow: 'Show', lblHide: 'Hide',
+    iconLabels: 'Icon names', iconLabelsHint: 'Program names under their icons', nativeIcons: 'Windows icons', nativeIconsHint: 'The programs’ own colour icons, as on the Windows taskbar (off: single-colour line icons)', lblShow: 'Show', lblHide: 'Hide',
     secWeather: '// WEATHER', menu: '// MENU',
     noData: 'NO DATA', unknownPlace: 'Unknown place: {p}',
     pwSleep: 'Sleep',
@@ -293,7 +293,7 @@ window.HUB_I18N = {
     h24: '24-godz.', h12: '12-godz.', am: 'AM', pm: 'PM',
     // wspólne dla kilku powierzchni (panel, menu Start, ustawienia, panel boczny)
     search: 'Szukaj', start: 'Uruchom', startBtn: '// START',
-    iconLabels: 'Nazwy ikon', iconLabelsHint: 'Nazwy programów pod ich ikonami', lblShow: 'Pokaż', lblHide: 'Ukryj',
+    iconLabels: 'Nazwy ikon', iconLabelsHint: 'Nazwy programów pod ich ikonami', nativeIcons: 'Ikony Windows', nativeIconsHint: 'Własne kolorowe ikony programów, jak na pasku zadań Windows (wył.: jednokolorowe ikony liniowe)', lblShow: 'Pokaż', lblHide: 'Ukryj',
     secWeather: '// POGODA', menu: '// MENU',
     noData: 'BRAK DANYCH', unknownPlace: 'Nie ma takiego miejsca: {p}',
     pwSleep: 'Uśpij',
@@ -428,7 +428,7 @@ window.HUB_I18N = {
     h24: '24 Std.', h12: '12 Std.', am: 'AM', pm: 'PM',
     // von mehreren Oberflächen genutzt (Panel, Startmenü, Einstellungen, Seitenfenster)
     search: 'Suchen', start: 'Start', startBtn: '// START',
-    iconLabels: 'Symbolnamen', iconLabelsHint: 'Programmnamen unter den Symbolen', lblShow: 'Zeigen', lblHide: 'Verbergen',
+    iconLabels: 'Symbolnamen', iconLabelsHint: 'Programmnamen unter den Symbolen', nativeIcons: 'Windows-Symbole', nativeIconsHint: 'Die eigenen farbigen Symbole der Programme, wie in der Windows-Taskleiste (aus: einfarbige Liniensymbole)', lblShow: 'Zeigen', lblHide: 'Verbergen',
     secWeather: '// WETTER', menu: '// MENÜ',
     noData: 'KEINE DATEN', unknownPlace: 'Unbekannter Ort: {p}',
     pwSleep: 'Standby',
@@ -563,7 +563,7 @@ window.HUB_I18N = {
     h24: '24 horas', h12: '12 horas', am: 'AM', pm: 'PM',
     // compartidos por varias superficies (panel, menú Inicio, ajustes, panel lateral)
     search: 'Buscar', start: 'Inicio', startBtn: '// INICIO',
-    iconLabels: 'Nombres de iconos', iconLabelsHint: 'Los nombres de los programas bajo sus iconos', lblShow: 'Mostrar', lblHide: 'Ocultar',
+    iconLabels: 'Nombres de iconos', iconLabelsHint: 'Los nombres de los programas bajo sus iconos', nativeIcons: 'Iconos de Windows', nativeIconsHint: 'Los iconos de color propios de los programas, como en la barra de tareas de Windows (no: iconos de línea de un color)', lblShow: 'Mostrar', lblHide: 'Ocultar',
     secWeather: '// TIEMPO', menu: '// MENÚ',
     noData: 'SIN DATOS', unknownPlace: 'Lugar desconocido: {p}',
     pwSleep: 'Suspender',

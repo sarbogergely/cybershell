@@ -89,6 +89,7 @@
                     <div class="lang-row" title="${T('iconLabelsHint')}">${svg('text')}<span>${T('iconLabels')}</span>
                       <div class="seg" id="labelSeg"><button data-labels="show">${T('lblShow')}</button><button data-labels="hide">${T('lblHide')}</button></div>
                     </div>
+                    ${toggle('nativeIcons', 'app', T('nativeIcons'), T('nativeIconsHint'))}
                     ${toggle('allMonitors', 'pc', T('allMonitors'), T('allMonitorsHint'))}
                     ${toggle('hideTaskbar', 'bar', T('hideTaskbar'), T('hideTaskbarHint'))}
                   </div>

@@ -59,7 +59,7 @@ use crate::{appbar, apps, autostart, clipboard, config, keyhook, media, sys, win
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Display;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
@@ -536,14 +536,38 @@ impl Hub {
         }
     }
 
+    /// Egy kitűzött program saját ikonjának címe: Store-appnál a csomag ikonja, exe-nél és
+    /// parancsikonnál a fájl ikonja, egyébként (pl. steam://) a Start menü azonos nevű
+    /// bejegyzéséé. `None`, ha nincs mit mutatni.
+    fn native_icon(&self, a: &config::AppEntry) -> Option<String> {
+        let p = a.resolved_path();
+        let lower = p.to_lowercase();
+        if lower.starts_with("shell:appsfolder\\") {
+            return Some(app_icon_url(&p["shell:AppsFolder\\".len()..]));
+        }
+        if lower.ends_with(".exe") || lower.ends_with(".lnk") {
+            let abs = if Path::new(&p).is_absolute() { p } else { sys::search_path(&p)? };
+            return Some(self.program_icon(&abs));
+        }
+        let name = a.name.to_lowercase();
+        let hit = self.start_apps.iter().find(|s| !name.is_empty() && s.name.to_lowercase().starts_with(&name))?;
+        Some(if hit.target.is_empty() { app_icon_url(&hit.id) } else { exe_icon_url(&hit.target) })
+    }
+
     /// Az appok a felületnek: sorszám (a config szerint), név, ikon, szín.
     pub(crate) fn app_json(&self, i: usize, a: &config::AppEntry) -> serde_json::Value {
-        let (icon, img) = self.icon_for(&a.icon, &a.resolved_path());
+        let (icon, mut img) = self.icon_for(&a.icon, &a.resolved_path());
+        // a program saját ikonja (a beépített ikon tartaléknak marad, ha a kép nem tölthető be)
+        let native = (self.cfg.native_icons && img.is_empty()).then(|| self.native_icon(a)).flatten();
+        if let Some(url) = &native {
+            img = url.clone();
+        }
         json!({
             "id": i,
             "name": a.name,
             "icon": icon,
             "img": img,
+            "native": native.is_some(),
             "color": a.color,
             "hint": format!("{} {}", a.resolved_path(), a.match_exe.join(" ")).to_lowercase(),
         })
@@ -593,6 +617,7 @@ impl Hub {
             "currency": c.currency,
             "note": c.note,
             "iconLabels": c.icon_labels,
+            "nativeIcons": c.native_icons,
             "language": c.language,
         });
         self.eval_bar(idx, &payload);

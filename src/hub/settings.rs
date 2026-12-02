@@ -144,6 +144,7 @@ impl Hub {
             },
             "allMonitors": c.all_monitors,
             "hideTaskbar": c.hide_taskbar,
+            "nativeIcons": c.native_icons,
             "activity": { "autoStart": c.activity.auto_start, "sound": c.activity.sound },
             "calendars": calendars,
             "webSearch": c.start_menu.web_search,
@@ -744,6 +745,13 @@ impl Hub {
             "allMonitors" => {
                 let Some(b) = v.as_bool() else { return };
                 self.cfg.all_monitors = b;
+                Then::Relayout
+            }
+            // a programok saját (Windows-) ikonja vagy a beépített vonalas ikon az Ikonok sávján
+            "nativeIcons" => {
+                let Some(b) = v.as_bool() else { return };
+                self.cfg.native_icons = b;
+                log(format!("saját programikonok: {}", if b { "be" } else { "ki" }));
                 Then::Relayout
             }
             "hideTaskbar" => {

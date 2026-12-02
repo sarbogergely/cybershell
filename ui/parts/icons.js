@@ -12,6 +12,11 @@
     let apps = [];
 
     const iconHtml = (app) => {
+      // saját (Windows-) ikon: ha nem tölthető be, a beépített ikon látszik helyette
+      if (app.img && app.native) {
+        return `<img src="${esc(app.img)}" alt="" onerror="this.hidden=true;this.nextElementSibling.hidden=false">` +
+          `<span class="ic-fb" hidden>${iconHtml({ ...app, img: '', native: false })}</span>`;
+      }
       if (app.img) return `<img src="${esc(app.img)}" alt="">`;
       const icon = app.icon || '';
       if (icon && window.HUB_ICONS[icon]) return svg(icon);
@@ -171,7 +176,7 @@
     });
 
     const h = (msg) => {
-      if (msg.type === 'init') { apps = msg.apps || []; renderApps(); root.classList.toggle('no-labels', msg.iconLabels === false); }
+      if (msg.type === 'init') { apps = msg.apps || []; renderApps(); root.classList.toggle('no-labels', msg.iconLabels === false); root.classList.toggle('native-icons', msg.nativeIcons !== false); }
       // Ikonnév mutatása (a beállításokból)
       if (msg.type === 'icon-labels') root.classList.toggle('no-labels', msg.on === false);
       if (msg.type === 'state') { applyState(msg.running, msg.active, msg.multi); renderExtras(msg.extras, msg.activeExtra); }
