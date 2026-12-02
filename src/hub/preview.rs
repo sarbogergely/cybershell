@@ -264,10 +264,10 @@ impl Hub {
         self.peek_eval(&payload);
     }
 
-    /// Jobb kattintás egy ikonon: kis menü a program ablakához (Teljes képernyőre – ha még
-    /// nincs úgy –, Új ablak nyitása, Ablak bezárása), az ablakelőnézet felugró ablakában, annak
-    /// stílusában.
-    /// Csak akkor jelenik meg, ha a programnak pontosan egy ablaka van nyitva.
+    /// Jobb kattintás egy ikonon: kis menü az ablakelőnézet felugró ablakában, annak stílusában.
+    /// Ha a programnak pontosan egy ablaka van nyitva: Teljes képernyőre (ha még nincs úgy) és
+    /// Ablak bezárása; ha fut vagy kitűzött exe: Új ablak nyitása; mindig: Rögzítés a sávon,
+    /// illetve a kitűzött programnál a Rögzítés feloldása.
     pub(crate) fn app_menu(&mut self, idx: usize, msg: &serde_json::Value) {
         use windows::Win32::UI::WindowsAndMessaging::IsZoomed;
         if self.peek.is_none() {
@@ -275,30 +275,43 @@ impl Hub {
         }
         let Some((bar_rect, bar_edge, bar_scale)) = self.bars.get(idx).map(|b| (b.rect, b.edge, b.scale)) else { return };
         let (mine, exe) = self.target_windows(msg);
-        if mine.len() != 1 {
+        let pinned = msg["id"].as_u64();
+        // nem kitűzött programnál csak futó ablakhoz van menü (rögzíteni a futó programot lehet)
+        if mine.is_empty() && pinned.is_none() {
             self.peek_hide();
             return;
         }
-        let win = mine[0].clone();
-        let zoomed = !win.iconic && unsafe { IsZoomed(win.hwnd).as_bool() };
+        let single = (mine.len() == 1).then(|| mine[0].clone());
+        let win_path = mine.first().map(|w| w.path.clone()).unwrap_or_default();
+        let zoomed = single.as_ref().is_some_and(|w| !w.iconic && unsafe { IsZoomed(w.hwnd).as_bool() });
         let mut items = Vec::new();
-        if !zoomed {
+        if single.is_some() && !zoomed {
             items.push(json!({ "cmd": "max", "icon": "maximize", "label": self.tr("Teljes képernyőre", "Maximize", "Maksymalizuj", "Maximieren", "Maximizar") }));
         }
         // új példány: a kitűzött program a saját beállításaival indul, a nem kitűzött az exe-jéből
         // (ha nem exe, pl. Store-app, nincs mit újra elindítani)
-        if msg["id"].is_u64() || exe.is_some() {
+        // (ha nem fut, a felirat Megnyitás)
+        if mine.is_empty() {
+            items.push(json!({ "cmd": "new", "icon": "maximize", "label": self.tr("Megnyitás", "Open", "Otwórz", "Öffnen", "Abrir") }));
+        } else if msg["id"].is_u64() || exe.is_some() {
             items
                 .push(json!({ "cmd": "new", "icon": "plus", "label": self.tr("Új ablak nyitása", "Open new window", "Otwórz nowe okno", "Neues Fenster öffnen", "Abrir ventana nueva") }));
         }
-        items.push(
-            json!({ "cmd": "close", "icon": "close", "label": self.tr("Ablak bezárása", "Close window", "Zamknij okno", "Fenster schließen", "Cerrar ventana"), "danger": true }),
-        );
-        let name = match msg["id"].as_u64() {
+        if pinned.is_some() {
+            items.push(json!({ "cmd": "unpin", "icon": "pin", "label": self.tr("Rögzítés feloldása", "Unpin from bar", "Odepnij od paska", "Von der Leiste lösen", "Desanclar de la barra") }));
+        } else if !win_path.is_empty() {
+            items.push(json!({ "cmd": "pin", "icon": "pin", "label": self.tr("Rögzítés a sávon", "Pin to bar", "Przypnij do paska", "An die Leiste anheften", "Anclar a la barra") }));
+        }
+        if single.is_some() {
+            items.push(
+                json!({ "cmd": "close", "icon": "close", "label": self.tr("Ablak bezárása", "Close window", "Zamknij okno", "Fenster schließen", "Cerrar ventana"), "danger": true }),
+            );
+        }
+        let name = match pinned {
             Some(id) => self.cfg.apps.get(id as usize).map(|a| a.name.clone()).unwrap_or_default(),
-            None => self.program_name(&win.path),
+            None => self.program_name(&win_path),
         };
-        let mem = self.memory_label(&win.path);
+        let mem = if win_path.is_empty() { None } else { self.memory_label(&win_path) };
 
         // méret: fejléc, gombok (32 px), köztük 4 px, alul 10 px
         let n = items.len() as f64;
@@ -316,9 +329,11 @@ impl Hub {
         pk.seq += 1;
         pk.asked_at = Some(Instant::now());
         pk.pending.clear();
-        pk.hwnds = vec![win.hwnd.0 as isize];
-        // a menü célja (az Új ablak nyitásához): kitűzött app sorszáma vagy futó program kulcsa
-        pk.target = json!({ "menu": true, "id": msg["id"], "key": msg["key"] });
+        let hwnd = single.as_ref().map_or(0, |w| w.hwnd.0 as isize);
+        pk.hwnds = if hwnd != 0 { vec![hwnd] } else { Vec::new() };
+        // a menü célja (az Új ablak nyitásához és a rögzítéshez): kitűzött app sorszáma vagy
+        // futó program kulcsa, és a futó program útvonala
+        pk.target = json!({ "menu": true, "id": msg["id"], "key": msg["key"], "path": win_path });
         pk.hide_at = None;
         pk.refresh_at = None;
         let seq = pk.seq;
@@ -330,7 +345,7 @@ impl Hub {
             "seq": seq,
             "name": name,
             "mem": mem,
-            "hwnd": win.hwnd.0 as isize,
+            "hwnd": hwnd,
             "items": items,
             "theme": self.theme_json(),
         });
@@ -562,10 +577,34 @@ impl Hub {
                     self.tray_menu_pick(msg["cmd"].as_str().unwrap_or(""), path);
                     return;
                 }
-                let Some(h) = self.peek.as_ref().and_then(|pk| known(pk, hwnd)) else { return };
                 let target = self.peek.as_ref().map(|pk| pk.target.clone()).unwrap_or_default();
+                let cmd = msg["cmd"].as_str().unwrap_or("");
+                // a rögzítéshez és a „több ablakos” új ablakhoz nem kell egyetlen ablak
+                let h = self.peek.as_ref().and_then(|pk| known(pk, hwnd));
+                if target["menu"].as_bool() == Some(true) && (h.is_none() || matches!(cmd, "pin" | "unpin")) {
+                    self.peek_hide();
+                    match cmd {
+                        "unpin" => {
+                            if let Some(id) = target["id"].as_u64() {
+                                self.unpin(id as usize);
+                            }
+                        }
+                        "pin" => self.pin_running(target["path"].as_str().unwrap_or("")),
+                        "new" => {
+                            log("ikonmenü: új ablak nyitása");
+                            if let Some(id) = target["id"].as_u64() {
+                                self.launch(id as usize, true);
+                            } else if target["key"].is_string() {
+                                self.launch_extra(&json!({ "key": target["key"], "newInstance": true }));
+                            }
+                        }
+                        _ => {}
+                    }
+                    return;
+                }
+                let Some(h) = h else { return };
                 self.peek_hide();
-                match msg["cmd"].as_str().unwrap_or("") {
+                match cmd {
                     "max" => {
                         log("ikonmenü: teljes képernyőre");
                         wintrack::maximize(h);

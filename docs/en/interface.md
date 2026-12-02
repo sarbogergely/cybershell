@@ -13,13 +13,15 @@ With several screens the full interface (Icons, info panel, frames) appears on e
 | Click | Starts the program, or brings it to the front if it is already running. |
 | Click on the active program | Minimizes it; if it has several windows, switches to the next one. |
 | Shift+click or middle button | Starts a new instance. |
-| Right-click | If the program has exactly one window open, a small menu like on the Windows taskbar: **Maximize** (if the window is not maximized yet), **Open new window** (another instance of the program) and **Close window**. |
+| Right-click | A small menu like on the Windows taskbar. For a pinned program **Unpin from bar** (it leaves the bar; if it runs, it stays among the running programs), for a running but unpinned program **Pin to bar**. If the program runs: **Open new window** (another instance of the program), if not, **Open**; if it has exactly one window open, also **Maximize** (if the window is not maximized yet) and **Close window**. |
 
 The cyan mark next to an icon shows that the program is running. For the active program the mark is yellow and longer, and the tile frame lights up. If the program has several windows open, a second, shorter stripe appears next to the mark.
 
 **Window preview:** if a program has several windows open and you rest the pointer on its icon for a moment, live thumbnails of its windows appear side by side next to the icon. Resting the pointer on a card brings that window to the front (like on the Windows taskbar), and it goes back to its place when the pointer moves on; clicking makes it the active window; the **×** in the top right corner of the card (or the middle mouse button) closes the window. Windows does not provide a picture of minimized windows; for those the program icon and the "MINIMIZED" label are shown. The preview disappears when the pointer leaves the icon and the preview; while it is showing, moving to another program with several windows switches to it immediately. **Close all** in the bottom right corner closes all of the program's windows.
 
-**Running programs:** programs that run but are not pinned appear below the icons after a cyan separator, with their own icon and name (longer names wrap onto two lines). They work just like the pinned icons.
+**Running programs:** programs that run but are not pinned appear below the icons after a cyan separator, with their own icon and name (longer names wrap onto two lines). They work just like the pinned icons; right-click **Pin to bar** moves one among the pinned ones.
+
+**Windows taskbar pins:** on the first start CyberShell takes over the programs pinned to the Windows taskbar once (whatever is not on the bar yet goes to its end). After that you shape the bar by pinning and unpinning with right-click; unpinned programs don't come back. (`config.json`: `taskbarPinsImported`; set it to `false` to take them over again on the next start.)
 
 **Dragging files:** if you drag a file over an icon and hold it there for a moment, the program's window comes forward and you can drop the file into it. Dropping it on the icon itself opens the file with the program.
 

@@ -10,6 +10,7 @@ pub(crate) mod icons;
 pub(crate) mod layout;
 pub(crate) mod net;
 pub(crate) mod panel;
+pub(crate) mod pins;
 pub(crate) mod preview;
 pub(crate) mod recent;
 pub(crate) mod settings;

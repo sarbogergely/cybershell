@@ -373,6 +373,23 @@ pub fn picked_from_file(file: &str) -> Option<Picked> {
     Some(Picked { name: crate::wintrack::display_name(file), path: file.to_string(), args: String::new() })
 }
 
+/// A Windows tálcájára rögzített programok (a felhasználó „User Pinned\TaskBar” mappájának
+/// parancsikonjai), név szerint. A parancsikon célja, ha fájl; különben maga a parancsikon
+/// (pl. Fájlkezelő, Store-app), a `Picked::path` ilyenkor `.lnk`-ra végződik.
+pub fn taskbar_pins() -> Vec<Picked> {
+    let Some(appdata) = std::env::var_os("APPDATA") else { return Vec::new() };
+    let dir = Path::new(&appdata).join(r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
+    let Ok(rd) = std::fs::read_dir(&dir) else { return Vec::new() };
+    let mut files: Vec<String> = rd
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("lnk")))
+        .map(|p| p.to_string_lossy().to_string())
+        .collect();
+    files.sort_by_key(|f| f.to_lowercase());
+    files.iter().filter_map(|f| picked_from_file(f)).collect()
+}
+
 fn resolve_lnk(file: &str) -> Option<(String, String)> {
     unsafe {
         let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;

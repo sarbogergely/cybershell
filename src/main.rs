@@ -478,6 +478,7 @@ fn main() {
         media::spawn(rx, |v| send(UserEvent::Media(v.to_string())));
         hub.media_tx = Some(tx);
     }
+    hub.import_taskbar_pins();
     hub.check_available();
     // Bejelentkezéskori indulásnál a „géppel induló” programokat is elindítjuk.
     if at_logon {

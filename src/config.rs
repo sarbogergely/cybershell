@@ -94,6 +94,10 @@ pub struct Config {
     /// újratöltéskor a CyberShell beállítja a Windows háttérképének.
     pub wallpaper: String,
     pub apps: Vec<AppEntry>,
+    /// Igaz, ha a Windows tálcájára rögzített programok már átkerültek az `apps` listába (ez
+    /// egyszer, az első induláskor történik; utána a sávon jobb gombbal rögzíthetsz és oldhatsz fel).
+    #[serde(skip_serializing_if = "is_false")]
+    pub taskbar_pins_imported: bool,
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug)]
@@ -548,6 +552,7 @@ impl Default for Config {
             windows_sync: WindowsSync::default(),
             wallpaper: String::new(),
             apps: Vec::new(),
+            taskbar_pins_imported: false,
         }
     }
 }

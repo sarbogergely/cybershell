@@ -894,6 +894,7 @@ impl Hub {
             note: old.note,
             wallpaper: old.wallpaper,
             start_with_windows: old.start_with_windows,
+            taskbar_pins_imported: old.taskbar_pins_imported,
             ..config::Config::default()
         };
         c.start_menu.pinned = old.start_menu.pinned;

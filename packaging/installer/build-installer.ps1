@@ -26,7 +26,8 @@ foreach ($f in 'install.ps1', 'uninstall.ps1', 'install.cmd') { Copy-Item (Join-
 $files = @('CyberShell.exe', 'install.ps1', 'uninstall.ps1', 'install.cmd')
 if (Test-Path $Config) {
     $cfg = Get-Content $Config -Raw -Encoding UTF8 | ConvertFrom-Json
-    foreach ($k in 'note', 'calendar', 'wallpaper') { $cfg.PSObject.Properties.Remove($k) }
+    # a taskbarPinsImported nélkül az új gépen a CyberShell az ottani Windows tálca rögzítéseit veszi át
+    foreach ($k in 'note', 'calendar', 'wallpaper', 'taskbarPinsImported') { $cfg.PSObject.Properties.Remove($k) }
     [IO.File]::WriteAllText((Join-Path $stage 'preset.json'), ($cfg | ConvertTo-Json -Depth 30), (New-Object System.Text.UTF8Encoding $false))
     $files += 'preset.json'
     $n = @($cfg.usageAccounts).Count

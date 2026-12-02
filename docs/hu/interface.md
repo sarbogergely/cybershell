@@ -13,13 +13,15 @@ Több képernyőnél mindegyiken megjelenik a teljes felület (Ikonok, informác
 | Kattintás | Elindítja a programot, vagy előhozza, ha már fut. |
 | Kattintás az éppen aktív programra | Kis méretre teszi; ha több ablaka van, a következőre vált. |
 | Shift+kattintás vagy középső gomb | Új példányt indít. |
-| Jobb kattintás | Ha a programnak pontosan egy ablaka van nyitva, kis menü, mint a Windows tálcáján: **Teljes képernyőre** (ha az ablak még nincs úgy), **Új ablak nyitása** (a program újabb példánya) és **Ablak bezárása**. |
+| Jobb kattintás | Kis menü, mint a Windows tálcáján. A kitűzött programnál **Rögzítés feloldása** (lekerül a sávról; ha fut, a futó programok közt marad), a futó, de nem kitűzött programnál **Rögzítés a sávon**. Ha a program fut: **Új ablak nyitása** (a program újabb példánya), ha nem, **Megnyitás**; ha pontosan egy ablaka van nyitva, **Teljes képernyőre** (ha az ablak még nincs úgy) és **Ablak bezárása** is. |
 
 A cián jelzés az ikon mellett azt mutatja, hogy a program fut. Az aktív programnál a jelzés sárga és hosszabb, a csempe kerete kivilágosodik. Ha a programnak több ablaka van nyitva, a jelzés mellett egy második, rövidebb csík is látszik.
 
 **Ablakelőnézet:** ha egy programnak több ablaka van nyitva, és az ikonja fölött egy pillanatig időzöl, az ikon mellett egymás mellett megjelenik az ablakok élő kisképe. Egy kártya fölött időzve az ablak előtérbe kerül (mint a Windows tálcáján), és ha az egér továbblép, visszakerül a helyére; kattintásra az az ablak lesz az aktív; a kártya jobb felső sarkában lévő **×** (vagy a középső egérgomb) bezárja az ablakot. A kis méretre tett ablakokról a Windows nem ad képet, ezeknél a program ikonja és a „KIS MÉRETBEN” felirat látszik. Ha az egér elhagyja az ikont és az előnézetet, az magától eltűnik; ha már látszik, egy másik több ablakos programra lépve azonnal átvált. A jobb alsó sarokban az **Összes bezárása** gomb a program minden ablakát bezárja.
 
-**Futó programok:** ami fut, de nincs kitűzve, az ikonok alatt jelenik meg egy cián elválasztó után, a program saját ikonjával és nevével (a hosszabb név két sorba törik). Ugyanúgy működik, mint a kitűzött ikonok.
+**Futó programok:** ami fut, de nincs kitűzve, az ikonok alatt jelenik meg egy cián elválasztó után, a program saját ikonjával és nevével (a hosszabb név két sorba törik). Ugyanúgy működik, mint a kitűzött ikonok; jobb gombbal a **Rögzítés a sávon** a kitűzöttek közé teszi.
+
+**A Windows tálcájának rögzítései:** az első induláskor a CyberShell egyszer átveszi a Windows tálcájára rögzített programokat (ami még nincs a sávon, a végére kerül). Utána a sávot jobb gombbal rögzítve és feloldva alakíthatod; a feloldott programok nem jönnek vissza. (`config.json`: `taskbarPinsImported`; ha `false`-ra állítod, a következő induláskor újra átveszi őket.)
 
 **Fájlhúzás:** ha egy fájlt egy ikon fölé húzol, és ott tartod egy pillanatig, a program ablaka előjön, és beleejtheted a fájlt. Ha magára az ikonra ejted, a program megnyitja a fájlt.
 

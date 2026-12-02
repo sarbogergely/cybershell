@@ -150,8 +150,8 @@
       peekSent = false;
       if (el) launch(el, e.shiftKey);
     });
-    // jobb gomb: kis menü a program ablakához (Teljes képernyőre, Új ablak nyitása, Ablak bezárása), ha
-    // pontosan egy ablaka van nyitva
+    // jobb gomb: kis menü (rögzítés/feloldás, Új ablak nyitása, egyetlen ablaknál Teljes képernyőre és
+    // Ablak bezárása)
     appsEl.addEventListener('contextmenu', (e) => {
       const el = e.target.closest('.app');
       if (!el || demo) return;
